@@ -15,52 +15,47 @@ const GEOJSON_URL = `${import.meta.env.BASE_URL}data/Boundary.json`;
 
 const AVERAGE_TIME_COLUMNS = [
   {
-    label: 'Notification to Dispatch',
+    label: 'Avg Dispatch Time',
     start: 'Notification Time',
     end: 'Dispatch Time',
   },
   {
-    label: 'Dispatch to Run',
+    label: 'Avg Run Time',
     start: 'Dispatch Time',
     end: 'Run Time',
   },
   {
-    label: 'Run to Scene',
-    start: 'Run Time',
+    label: 'Avg Response Mobilization Time',
+    start: 'Dispatch Time',
     end: 'Scene Time',
   },
   {
-    label: 'Scene to Facility Enroute',
+    label: 'Avg Response Time',
+    start: 'Notification Time',
+    end: 'Scene Time',
+  },
+  {
+    label: 'Avg Scene Time',
     start: 'Scene Time',
     end: 'Enroute To Facility',
   },
   {
-    label: 'Facility Transport',
+    label: 'Avg Transport Time',
     start: 'Enroute To Facility',
     end: 'Arrival to Facility',
   },
   {
-    label: 'Facility Endorsement',
+    label: 'Avg Endorsement Time',
     start: 'Arrival to Facility',
     end: 'Time of Endorsement',
   },
   {
-    label: 'Endorsement to Return',
-    start: 'Time of Endorsement',
-    end: 'Proceeding Back to Base',
-  },
-  {
-    label: 'Return to Base',
-    start: 'Proceeding Back to Base',
+    label: 'Avg Arrival at Base Time',
+    start: 'Enroute To Facility',
     end: 'Arrival to Base',
   },
   {
-    label: 'Notification to Facility',
-    start: 'Notification Time',
-    end: 'Arrival to Facility',
-  },
-  {
-    label: 'Notification to Base',
+    label: 'Avg Turnaround Time',
     start: 'Notification Time',
     end: 'Arrival to Base',
   },
@@ -112,12 +107,15 @@ export default function Dashboard({ darkMode, onToggleTheme }) {
   // Filter state
   const [priority, setPriority] = useState('All');
   const [selectedTeams, setSelectedTeams] = useState([]);
+  const [selectedIncidentTypes, setSelectedIncidentTypes] = useState([]);
   const [dateVal, setDateVal] = useState('');
 
   // Refs for the imperative widgets
   const teamSelectRef = useRef(null);
+  const incidentTypeSelectRef = useRef(null);
   const dateInputRef = useRef(null);
   const teamChoicesRef = useRef(null);
+  const incidentTypeChoicesRef = useRef(null);
 
   // --- One-time data load ----------------------------------------------
   useEffect(() => {
@@ -170,6 +168,16 @@ export default function Dashboard({ darkMode, onToggleTheme }) {
     return [...set].sort();
   }, [rawData]);
 
+  // --- Incident Type multi-select via Choices.js -----------------------
+  const incidentTypes = useMemo(() => {
+    const set = new Set();
+    rawData.forEach((row) => {
+      const t = String(row['Type of Incident'] || '').trim();
+      if (t && t !== '') set.add(t);
+    });
+    return [...set].sort();
+  }, [rawData]);
+
   useEffect(() => {
     if (!window.Choices || !teamSelectRef.current) return;
     teamChoicesRef.current = new window.Choices(teamSelectRef.current, {
@@ -189,6 +197,25 @@ export default function Dashboard({ darkMode, onToggleTheme }) {
     };
   }, [teams]);
 
+  useEffect(() => {
+    if (!window.Choices || !incidentTypeSelectRef.current) return;
+    incidentTypeChoicesRef.current = new window.Choices(incidentTypeSelectRef.current, {
+      removeItemButton: true,
+      placeholder: true,
+      placeholderValue: 'All Incident Types...',
+      searchPlaceholderValue: 'Search incident types...',
+      itemSelectText: '',
+    });
+    const handler = () => {
+      const values = incidentTypeChoicesRef.current.getValue(true);
+      setSelectedIncidentTypes(values);
+    };
+    incidentTypeSelectRef.current.addEventListener('change', handler);
+    return () => {
+      if (incidentTypeChoicesRef.current) incidentTypeChoicesRef.current.destroy();
+    };
+  }, [incidentTypes]);
+
   // --- Flatpickr -------------------------------------------------------
   useFlatpickr(dateInputRef, {
     mode: 'range',
@@ -203,8 +230,9 @@ export default function Dashboard({ darkMode, onToggleTheme }) {
         priority,
         teams: selectedTeams,
         dateVal,
+        incidentTypes: selectedIncidentTypes,
       }),
-    [rawData, priority, selectedTeams, dateVal]
+    [rawData, priority, selectedTeams, dateVal, selectedIncidentTypes]
   );
 
   const metrics = useMemo(() => computeMetrics(filtered), [filtered]);
@@ -263,11 +291,11 @@ export default function Dashboard({ darkMode, onToggleTheme }) {
     renderTypeChart('typeChartDiv', filtered, darkMode ? 'dark' : 'light');
   }, [filtered, loading, darkMode]);
 
-  const notificationToFacility = averageTimesList.find(
-    (item) => item.label === 'Notification to Facility'
+  const avgDispatchTime = averageTimesList.find(
+    (item) => item.label === 'Avg Dispatch Time'
   )?.value;
-  const notificationToBase = averageTimesList.find(
-    (item) => item.label === 'Notification to Base'
+  const avgArrivalAtBaseTime = averageTimesList.find(
+    (item) => item.label === 'Avg Arrival at Base Time'
   )?.value;
 
   const togglePriority = (level) => {
@@ -320,6 +348,18 @@ export default function Dashboard({ darkMode, onToggleTheme }) {
               ))}
             </select>
 
+            <select
+              id="filter-incident-type"
+              className="live-incident-type-filter"
+              multiple
+              ref={incidentTypeSelectRef}
+              aria-label="Filter by incident type"
+            >
+              {incidentTypes.map((type) => (
+                <option key={type} value={type}>{type}</option>
+              ))}
+            </select>
+
             <input
               type="text"
               id="filter-date"
@@ -351,29 +391,29 @@ export default function Dashboard({ darkMode, onToggleTheme }) {
         <div className="live-middle-row">
           <section className="live-kpi-grid app-card" aria-label="Live dispatch metrics" data-section="metrics">
             <MetricCard
-              label="Total calls"
+              label="Total Calls"
               value={loading ? '…' : metrics.total.toLocaleString()}
               loading={loading}
               detail="+ live incident records"
               tone="neutral"
             />
             <MetricCard
-              label="Incident calls"
-              value={loading ? '…' : metrics.incident.toLocaleString()}
+              label="No. of Patients"
+              value={loading ? '…' : metrics.totalPatients.toLocaleString()}
               loading={loading}
-              detail={`${metrics.disregarded.toLocaleString()} disregarded / N/A`}
+              detail={`Sum of patients from ${metrics.incident.toLocaleString()} incidents`}
               tone="info"
             />
             <MetricCard
-              label="Avg response"
-              value={notificationToFacility || '…'}
+              label="Avg Dispatch Time"
+              value={avgDispatchTime || '…'}
               loading={loading}
               detail="Based on filtered incidents"
               tone="success"
             />
             <MetricCard
-              label="Avg to base"
-              value={notificationToBase || '…'}
+              label="Avg Arrival at Base Time"
+              value={avgArrivalAtBaseTime || '…'}
               loading={loading}
               detail={priority === 'All' ? 'All priorities' : priority}
               tone="neutral"

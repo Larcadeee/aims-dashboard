@@ -12,16 +12,23 @@ export function computeMetrics(data) {
   let p1 = 0;
   let p2 = 0;
   let disregarded = 0;
+  let totalPatients = 0;
 
   data.forEach((row) => {
     const dispatch = row['Priority'] || '';
     if (P1_REGEX.test(dispatch)) p1 += 1;
     if (P2_REGEX.test(dispatch)) p2 += 1;
     if (DISREGARDED_REGEX.test(dispatch)) disregarded += 1;
+
+    const patients = Number(row['No. of Patients']);
+    if (Number.isFinite(patients) && patients > 0) {
+      totalPatients += patients;
+    }
   });
 
   return {
     total: data.length,
+    totalPatients,
     incident: data.length - disregarded,
     p1,
     p2,
@@ -40,7 +47,7 @@ export function renderTrendChart(elementId, data, theme = 'light') {
       const secs = getElapsedSeconds(
         row,
         'Notification Time',
-        'Arrival to Facility'
+        'Arrival to Base'
       );
       return {
         x: parseIncidentDate(row['Date']) || parseIncidentDate(row['Timestamp']),
@@ -65,7 +72,7 @@ export function renderTrendChart(elementId, data, theme = 'light') {
     fill: 'tozeroy',
     fillcolor: 'rgba(37, 99, 235, 0.12)',
     line: { shape: 'spline', smoothing: 1.2, color: '#2563eb', width: 3 },
-    name: 'Notification to Facility',
+    name: 'Notification to Base',
     hovertemplate:
       '<b>%{y:.1f} mins</b><br>%{x|%b %d, %I:%M %p}<extra></extra>',
   };
@@ -77,7 +84,7 @@ export function renderTrendChart(elementId, data, theme = 'light') {
     font: { family: 'inherit', color: theme === 'dark' ? '#cbd5e1' : '#64748b' },
     hovermode: 'x unified',
     yaxis: {
-      title: 'Minutes to Facility',
+      title: 'Minutes to Base',
       gridcolor: theme === 'dark' ? '#334155' : '#e2e8f0',
       zerolinecolor: theme === 'dark' ? '#475569' : '#cbd5e1',
       zerolinewidth: 2,

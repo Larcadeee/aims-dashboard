@@ -260,7 +260,7 @@ const HEIGHT_MAP = {
   tall: 490,
 };
 
-export default function CustomPage({ onToggleSidebar }) {
+export default function CustomPage({ onToggleSidebar, darkMode, onToggleTheme }) {
   // Load saved layout & canvas theme from localStorage
   const [widgets, setWidgets] = useState(() => {
     try {
@@ -559,244 +559,6 @@ export default function CustomPage({ onToggleSidebar }) {
 
   return (
     <div className="container custom-page">
-      <style>{`
-        .cw-toolbar {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          flex-wrap: wrap;
-          gap: 12px;
-          background: var(--bg-surface);
-          border: 1px solid var(--border-light);
-          border-radius: var(--radius-lg);
-          padding: 14px 18px;
-          margin-bottom: 20px;
-          box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
-        }
-        .cw-toolbar-group {
-          display: flex;
-          align-items: center;
-          flex-wrap: wrap;
-          gap: 10px;
-        }
-        .cw-toolbar-label {
-          color: var(--text-muted);
-          font-size: 0.82rem;
-          font-weight: 700;
-          margin-right: 4px;
-        }
-        .cw-toolbar-hint {
-          color: var(--text-muted);
-          font-size: 0.8rem;
-        }
-        .cw-canvas-pill {
-          display: inline-flex;
-          align-items: center;
-          gap: 7px;
-          padding: 6px 12px;
-          border-radius: 999px;
-          border: 1px solid var(--border-light);
-          background: var(--bg-subtle);
-          color: var(--text-muted);
-          font-size: 0.8rem;
-          font-weight: 600;
-          cursor: pointer;
-          transition: all 0.15s ease;
-        }
-        .cw-canvas-pill.active {
-          background: var(--primary);
-          color: #ffffff;
-          border-color: var(--primary);
-        }
-        .cw-canvas-board {
-          border-radius: 22px;
-          padding: 24px;
-          min-height: 75vh;
-          transition: background 0.3s ease;
-          border: 1px solid var(--border-light);
-          position: relative;
-        }
-        .cw-grid {
-          display: grid;
-          grid-template-columns: repeat(12, minmax(0, 1fr));
-          gap: 20px;
-          align-items: start;
-        }
-        .cw-widget-shell {
-          position: relative;
-          display: flex;
-          flex-direction: column;
-          transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-                      box-shadow 0.25s ease,
-                      border-radius 0.2s ease;
-          box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
-          overflow: hidden;
-        }
-        .cw-widget-shell.is-selected {
-          outline: 3px solid #2563eb;
-          outline-offset: 2px;
-        }
-        .cw-widget-header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 10px;
-          padding: 14px 18px 10px 18px;
-          border-bottom: 1px solid rgba(148, 163, 184, 0.16);
-        }
-        .cw-widget-title {
-          margin: 0;
-          font-size: 0.98rem;
-          font-weight: 700;
-          display: flex;
-          align-items: center;
-          gap: 8px;
-        }
-        .cw-widget-controls {
-          display: flex;
-          align-items: center;
-          gap: 4px;
-        }
-        .cw-icon-btn {
-          width: 28px;
-          height: 28px;
-          border-radius: 7px;
-          border: 1px solid rgba(148, 163, 184, 0.25);
-          background: rgba(255, 255, 255, 0.15);
-          color: inherit;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 0.75rem;
-          cursor: pointer;
-          transition: all 0.15s ease;
-        }
-        .cw-icon-btn:hover {
-          background: rgba(37, 99, 235, 0.15);
-          border-color: #2563eb;
-        }
-        .cw-widget-body {
-          padding: 16px 18px;
-          flex: 1;
-          display: flex;
-          flex-direction: column;
-          min-height: 0;
-          overflow: auto;
-        }
-
-        /* Floating Inspector Bar when a widget is selected in Edit Mode */
-        .cw-inspector {
-          background: var(--bg-surface);
-          border: 1px solid var(--border-hover);
-          border-radius: var(--radius-lg);
-          padding: 16px 20px;
-          margin-bottom: 20px;
-          box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
-          display: flex;
-          flex-wrap: wrap;
-          align-items: center;
-          justify-content: space-between;
-          gap: 18px;
-          animation: cwSlideDown 0.18s ease-out;
-        }
-        @keyframes cwSlideDown {
-          from { opacity: 0; transform: translateY(-6px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        .cw-inspector-section {
-          display: flex;
-          flex-direction: column;
-          gap: 6px;
-        }
-        .cw-inspector-label {
-          font-size: 0.72rem;
-          font-weight: 700;
-          text-transform: uppercase;
-          letter-spacing: 0.04em;
-          color: var(--text-muted);
-        }
-        .cw-pill-group {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          flex-wrap: wrap;
-        }
-        .cw-opt-btn {
-          padding: 5px 11px;
-          border-radius: 8px;
-          border: 1px solid var(--border-light);
-          background: var(--bg-subtle);
-          color: var(--text-main);
-          font-size: 0.78rem;
-          font-weight: 600;
-          cursor: pointer;
-          transition: all 0.15s ease;
-        }
-        .cw-opt-btn.active {
-          background: var(--primary);
-          color: #ffffff;
-          border-color: var(--primary);
-        }
-        .cw-swatch-btn {
-          width: 26px;
-          height: 26px;
-          border-radius: 50%;
-          border: 2px solid #cbd5e1;
-          cursor: pointer;
-          transition: transform 0.15s ease;
-        }
-        .cw-swatch-btn.active {
-          transform: scale(1.18);
-          border-color: #0f172a;
-          box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #2563eb;
-        }
-
-        /* Widget Catalog Drawer */
-        .cw-drawer-backdrop {
-          position: fixed;
-          inset: 0;
-          background: rgba(15, 23, 42, 0.45);
-          backdrop-filter: blur(3px);
-          z-index: 2100;
-          display: flex;
-          justify-content: flex-end;
-        }
-        .cw-drawer {
-          width: 100%;
-          max-width: 440px;
-          background: var(--bg-surface);
-          height: 100%;
-          padding: 24px;
-          display: flex;
-          flex-direction: column;
-          gap: 18px;
-          box-shadow: -10px 0 30px rgba(15, 23, 42, 0.15);
-          overflow-y: auto;
-        }
-        .cw-catalog-item {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 12px;
-          padding: 14px;
-          border-radius: 12px;
-          border: 1px solid var(--border-light);
-          background: var(--bg-subtle);
-          transition: all 0.15s ease;
-        }
-        .cw-catalog-item:hover {
-          background: #ffffff;
-          border-color: #93c5fd;
-          box-shadow: 0 4px 12px rgba(37, 99, 235, 0.08);
-        }
-
-        @media (max-width: 1024px) {
-          .cw-widget-shell {
-            grid-column: span 12 !important;
-          }
-        }
-      `}</style>
-
       <PageHeader
         title="Custom"
         subtitle="Build a tailored view from the dashboard widgets."
@@ -805,7 +567,7 @@ export default function CustomPage({ onToggleSidebar }) {
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button
             type="button"
-            className="btn btn-secondary"
+            className="reports-action reports-action-secondary"
             onClick={() => {
               setIsEditing((e) => !e);
               if (isEditing) setActiveWidgetId(null);
@@ -816,16 +578,26 @@ export default function CustomPage({ onToggleSidebar }) {
           </button>
           <button
             type="button"
-            className="btn btn-primary"
+            className="reports-action reports-action-primary"
             onClick={() => setCatalogOpen(true)}
           >
             <i className="fa-solid fa-plus" /> Add Widget
+          </button>
+          <button
+            type="button"
+            className="reports-action reports-action-secondary reports-theme-button"
+            onClick={onToggleTheme}
+            aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            <i className={`fa-solid ${darkMode ? 'fa-sun' : 'fa-moon'}`} aria-hidden="true" />
           </button>
         </div>
       </PageHeader>
 
       {dataError && (
-        <div className="panel" style={{ color: '#dc3545' }}>
+        <div className="reports-error" role="alert">
+          <i className="fa-solid fa-triangle-exclamation" aria-hidden="true" />
           Failed to load incident data: {dataError}
         </div>
       )}
@@ -865,8 +637,7 @@ export default function CustomPage({ onToggleSidebar }) {
           </span>
           <button
             type="button"
-            className="btn btn-secondary"
-            style={{ padding: '6px 12px', fontSize: '0.78rem' }}
+            className="reports-action reports-action-secondary"
             onClick={resetLayout}
           >
             <i className="fa-solid fa-rotate-left" /> Reset Default
@@ -882,7 +653,6 @@ export default function CustomPage({ onToggleSidebar }) {
             <input
               type="text"
               className="form-control"
-              style={{ height: 34, fontSize: '0.84rem', fontWeight: 700, width: 210 }}
               value={activeWidget.title}
               onChange={(e) =>
                 updateWidget(activeWidget.id, { title: e.target.value })
@@ -899,9 +669,7 @@ export default function CustomPage({ onToggleSidebar }) {
                   key={tKey}
                   type="button"
                   title={tObj.label}
-                  className={`cw-swatch-btn ${
-                    activeWidget.theme === tKey ? 'active' : ''
-                  }`}
+                  className={`cw-swatch-btn ${activeWidget.theme === tKey ? 'active' : ''}`}
                   style={{ background: tObj.swatch }}
                   onClick={() => updateWidget(activeWidget.id, { theme: tKey })}
                 />
@@ -922,12 +690,8 @@ export default function CustomPage({ onToggleSidebar }) {
                 <button
                   key={opt.val}
                   type="button"
-                  className={`cw-opt-btn ${
-                    activeWidget.colSpan === opt.val ? 'active' : ''
-                  }`}
-                  onClick={() =>
-                    updateWidget(activeWidget.id, { colSpan: opt.val })
-                  }
+                  className={`cw-opt-btn ${activeWidget.colSpan === opt.val ? 'active' : ''}`}
+                  onClick={() => updateWidget(activeWidget.id, { colSpan: opt.val })}
                 >
                   {opt.label}
                 </button>
@@ -947,12 +711,8 @@ export default function CustomPage({ onToggleSidebar }) {
                 <button
                   key={opt.val}
                   type="button"
-                  className={`cw-opt-btn ${
-                    activeWidget.height === opt.val ? 'active' : ''
-                  }`}
-                  onClick={() =>
-                    updateWidget(activeWidget.id, { height: opt.val })
-                  }
+                  className={`cw-opt-btn ${activeWidget.height === opt.val ? 'active' : ''}`}
+                  onClick={() => updateWidget(activeWidget.id, { height: opt.val })}
                 >
                   {opt.label}
                 </button>
@@ -963,7 +723,7 @@ export default function CustomPage({ onToggleSidebar }) {
           {/* Angle & 3D Tilt Controls */}
           <div className="cw-inspector-section">
             <span className="cw-inspector-label">
-              Angle ({activeWidget.angle || 0}°) & 3D Tilt ({activeWidget.tilt3d || 0}°)
+              Angle ({activeWidget.angle || 0}°) &amp; 3D Tilt ({activeWidget.tilt3d || 0}°)
             </span>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <input
@@ -978,7 +738,6 @@ export default function CustomPage({ onToggleSidebar }) {
                     angle: Number(e.target.value),
                   })
                 }
-                style={{ width: 85, cursor: 'pointer' }}
               />
               <input
                 type="range"
@@ -992,7 +751,6 @@ export default function CustomPage({ onToggleSidebar }) {
                     tilt3d: Number(e.target.value),
                   })
                 }
-                style={{ width: 85, cursor: 'pointer' }}
               />
               <button
                 type="button"
@@ -1018,12 +776,8 @@ export default function CustomPage({ onToggleSidebar }) {
                 <button
                   key={opt.val}
                   type="button"
-                  className={`cw-opt-btn ${
-                    (activeWidget.radius ?? 16) === opt.val ? 'active' : ''
-                  }`}
-                  onClick={() =>
-                    updateWidget(activeWidget.id, { radius: opt.val })
-                  }
+                  className={`cw-opt-btn ${(activeWidget.radius ?? 16) === opt.val ? 'active' : ''}`}
+                  onClick={() => updateWidget(activeWidget.id, { radius: opt.val })}
                 >
                   {opt.label}
                 </button>
@@ -1070,7 +824,7 @@ export default function CustomPage({ onToggleSidebar }) {
             </p>
             <button
               type="button"
-              className="btn btn-primary"
+              className="reports-action reports-action-primary"
               onClick={() => setCatalogOpen(true)}
             >
               <i className="fa-solid fa-plus" /> Add First Widget
@@ -1244,8 +998,7 @@ export default function CustomPage({ onToggleSidebar }) {
 
                     <button
                       type="button"
-                      className="btn btn-primary"
-                      style={{ padding: '7px 12px', fontSize: '0.78rem' }}
+                      className="reports-action reports-action-primary"
                       onClick={() => addWidget(item)}
                     >
                       <i className="fa-solid fa-plus" /> Add
@@ -1605,15 +1358,15 @@ function WidgetContent({
             >
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {row['Nature of Call'] || row['Type of Incident'] || 'Incident Call'}
+                  {String(row['Incident ID'] || '').trim()}
                 </div>
-                <div style={{ fontSize: '0.73rem', color: themeObj.muted }}>
-                  {row['Location'] || row['Barangay'] || 'Location not recorded'}
+                <div style={{ fontSize: '0.72rem', color: themeObj.muted, marginTop: 2 }}>
+                  {String(row['Type of Incident'] || '').trim()}
                 </div>
               </div>
-              <span style={{ fontSize: '0.72rem', fontWeight: 700, whiteSpace: 'nowrap', color: themeObj.muted }}>
-                {row['Date'] || ''}
-              </span>
+              <div style={{ fontSize: '0.72rem', color: themeObj.muted, whiteSpace: 'nowrap' }}>
+                {String(row['Timestamp'] || '').trim()}
+              </div>
             </div>
           ))}
         </div>
@@ -1622,62 +1375,52 @@ function WidgetContent({
     case 'news-highlight':
       if (newsLoading) {
         return (
-          <div className="cw-skeleton-list" role="status" aria-label="Loading news posts">
+          <div className="cw-skeleton-list" role="status" aria-label="Loading news">
             {Array.from({ length: 3 }, (_, index) => (
               <SkeletonCard key={index} variant="metric" />
             ))}
           </div>
         );
       }
-      if (newsError) return <div role="status">News feed unavailable: {newsError}</div>;
-      if (news.length === 0) return <div>No recent news posts available.</div>;
+      if (newsError) return <div role="status">News data unavailable: {newsError}</div>;
       return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {news.slice(0, 3).map((post, idx) => (
-            <a
-              key={post.id || idx}
-              href={post.permalink_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 12,
-                padding: 8,
-                borderRadius: 10,
-                background: subCardBg,
-                border: `1px solid ${subCardBorder}`,
-                color: 'inherit',
-                textDecoration: 'none',
-              }}
-            >
-              {post.full_picture && (
-                <img
-                  src={post.full_picture}
-                  alt="Post"
-                  style={{ width: 54, height: 54, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }}
-                />
-              )}
-              <div style={{ minWidth: 0 }}>
-                <div
-                  style={{
-                    fontSize: '0.82rem',
-                    fontWeight: 700,
-                    display: '-webkit-box',
-                    WebkitLineClamp: 2,
-                    WebkitBoxOrient: 'vertical',
-                    overflow: 'hidden',
-                  }}
-                >
-                  {post.message || post.story || 'CDRRMD Update'}
+          {news.slice(0, 3).map((post, idx) => {
+            const created = new Date(post.created_time);
+            const message = String(post.message || post.story || '').replace(/<[^>]*>/g, '').trim();
+            return (
+              <div
+                key={idx}
+                style={{
+                  background: subCardBg,
+                  border: `1px solid ${subCardBorder}`,
+                  borderRadius: 10,
+                  padding: '12px',
+                }}
+              >
+                <div style={{ fontSize: '0.72rem', color: themeObj.muted, marginBottom: 6 }}>
+                  {created.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                 </div>
+                <p style={{ margin: 0, fontSize: '0.85rem', lineHeight: 1.5 }}>
+                  {message.slice(0, 200)}{message.length > 200 ? '…' : ''}
+                </p>
+                {post.permalink_url && (
+                  <a
+                    href={post.permalink_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ marginTop: 8, display: 'inline-block', fontSize: '0.78rem', fontWeight: 600, color: '#2563eb' }}
+                  >
+                    View on Facebook <i className="fa-solid fa-arrow-up-right-from-square" />
+                  </a>
+                )}
               </div>
-            </a>
-          ))}
+            );
+          })}
         </div>
       );
 
     default:
-      return null;
+      return <div>Unknown widget type: {widget.type}</div>;
   }
 }

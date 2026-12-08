@@ -32,11 +32,21 @@ export function makeDatePredicate(dateVal) {
   };
 }
 
+export function makeIncidentTypePredicate(selectedTypes) {
+  if (!selectedTypes || selectedTypes.length === 0) return () => true;
+  return (row) => {
+    const incidentType = String(row['Type of Incident'] || '').trim();
+    return selectedTypes.includes(incidentType);
+  };
+}
+
 // Same logic as Draft - 2's `applyFilters` but factored out of the
 // global so it can be reused and unit-tested.
-export function applyDashboardFilters(rows, { priority, teams, dateVal }) {
+export function applyDashboardFilters(rows, { priority, teams, dateVal, incidentTypes }) {
   const isAllTeams = !teams || teams.length === 0;
+  const isAllIncidentTypes = !incidentTypes || incidentTypes.length === 0;
   const datePredicate = makeDatePredicate(dateVal);
+  const incidentTypePredicate = makeIncidentTypePredicate(incidentTypes);
 
   return rows.filter((row) => {
     const dispatch = row['Priority'] || '';
@@ -49,6 +59,6 @@ export function applyDashboardFilters(rows, { priority, teams, dateVal }) {
     const matchTeam =
       isAllTeams || (teamName && teams.includes(teamName));
 
-    return matchPrio && matchTeam && datePredicate(row);
+    return matchPrio && matchTeam && datePredicate(row) && incidentTypePredicate(row);
   });
 }

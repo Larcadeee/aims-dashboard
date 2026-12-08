@@ -19,6 +19,8 @@ export default function App() {
   const location = useLocation();
   const isResourcePage = location.pathname === '/resource';
   const isReportsPage = location.pathname === '/report';
+  const isUpdatesPage = location.pathname === '/news';
+  const isCustomPage = location.pathname === '/custom';
   // Full-bleed pages draw a map behind the floating panels.
   const isFullBleed = location.pathname === '/' || location.pathname === '/weather' || isResourcePage;
 
@@ -62,7 +64,8 @@ export default function App() {
         darkMode ? 'theme-dark' : ''
       } ${isResourcePage ? 'resource-page-active' : ''} ${
         isReportsPage ? 'reports-page-active' : ''
-      }`}
+      } ${isUpdatesPage ? 'updates-page-active' : ''} ${
+        isCustomPage ? 'custom-page-active' : ''}`}
     >
       {mobileOpen && (
         <div
@@ -120,10 +123,25 @@ export default function App() {
                 />
               }
             />
-            <Route path="/news" element={<News onToggleSidebar={toggle} />} />
+            <Route
+              path="/news"
+              element={
+                <News
+                  darkMode={darkMode}
+                  onToggleSidebar={toggle}
+                  onToggleTheme={() => setDarkMode((value) => !value)}
+                />
+              }
+            />
             <Route
               path="/custom"
-              element={<CustomPage onToggleSidebar={toggle} />}
+              element={
+                <CustomPage
+                  darkMode={darkMode}
+                  onToggleSidebar={toggle}
+                  onToggleTheme={() => setDarkMode((value) => !value)}
+                />
+              }
             />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
