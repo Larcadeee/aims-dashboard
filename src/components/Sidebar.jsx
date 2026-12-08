@@ -8,6 +8,7 @@ const NAV_ITEMS = [
   { path: '/weather', label: 'Weather', icon: 'fa-solid fa-cloud-sun-rain' },
   { path: '/news', label: 'Updates', icon: 'fa-solid fa-newspaper' },
   { path: '/custom', label: 'Custom', icon: 'fa-solid fa-wand-magic-sparkles' },
+  { path: '/dispatchers', label: 'Dispatchers', icon: 'fa-solid fa-headset' },
 ];
 
 export default function Sidebar({

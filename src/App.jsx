@@ -9,6 +9,7 @@ import Report from './pages/Report.jsx';
 import Weather from './pages/Weather.jsx';
 import News from './pages/News.jsx';
 import CustomPage from './pages/CustomPage.jsx';
+import Dispatchers from './pages/Dispatchers.jsx';
 
 export default function App() {
   const [collapsed, setCollapsed] = useState(false);
@@ -21,6 +22,7 @@ export default function App() {
   const isReportsPage = location.pathname === '/report';
   const isUpdatesPage = location.pathname === '/news';
   const isCustomPage = location.pathname === '/custom';
+  const isDispatchersPage = location.pathname === '/dispatchers';
   // Full-bleed pages draw a map behind the floating panels.
   const isFullBleed = location.pathname === '/' || location.pathname === '/weather' || isResourcePage;
 
@@ -65,7 +67,8 @@ export default function App() {
       } ${isResourcePage ? 'resource-page-active' : ''} ${
         isReportsPage ? 'reports-page-active' : ''
       } ${isUpdatesPage ? 'updates-page-active' : ''} ${
-        isCustomPage ? 'custom-page-active' : ''}`}
+        isCustomPage ? 'custom-page-active' : ''} ${
+        isDispatchersPage ? 'dispatchers-page-active' : ''}`}
     >
       {mobileOpen && (
         <div
@@ -137,6 +140,16 @@ export default function App() {
               path="/custom"
               element={
                 <CustomPage
+                  darkMode={darkMode}
+                  onToggleSidebar={toggle}
+                  onToggleTheme={() => setDarkMode((value) => !value)}
+                />
+              }
+            />
+            <Route
+              path="/dispatchers"
+              element={
+                <Dispatchers
                   darkMode={darkMode}
                   onToggleSidebar={toggle}
                   onToggleTheme={() => setDarkMode((value) => !value)}
