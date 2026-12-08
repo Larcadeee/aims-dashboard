@@ -13,7 +13,14 @@ import CustomPage from './pages/CustomPage.jsx';
 export default function App() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [darkMode, setDarkMode] = useState(
+    () => localStorage.getItem('cdrrmd-theme') === 'dark'
+  );
   const location = useLocation();
+  const isResourcePage = location.pathname === '/resource';
+  const isReportsPage = location.pathname === '/report';
+  // Full-bleed pages draw a map behind the floating panels.
+  const isFullBleed = location.pathname === '/' || location.pathname === '/weather' || isResourcePage;
 
   const toggle = () => {
     if (window.innerWidth <= 1024) {
@@ -31,6 +38,10 @@ export default function App() {
     setMobileOpen(false);
   }, [location.pathname]);
 
+  useEffect(() => {
+    localStorage.setItem('cdrrmd-theme', darkMode ? 'dark' : 'light');
+  }, [darkMode]);
+
   // Reflect sidebar state on the app container and resize Plotly charts
   useEffect(() => {
     const el = document.querySelector('.app-container');
@@ -47,6 +58,10 @@ export default function App() {
     <div
       className={`app-container ${collapsed ? 'sidebar-collapsed' : ''} ${
         mobileOpen ? 'sidebar-mobile-open' : ''
+      } ${isFullBleed ? 'main-dashboard-active' : ''} ${
+        darkMode ? 'theme-dark' : ''
+      } ${isResourcePage ? 'resource-page-active' : ''} ${
+        isReportsPage ? 'reports-page-active' : ''
       }`}
     >
       {mobileOpen && (
@@ -67,18 +82,43 @@ export default function App() {
       <main className="main-content">
         <div className="route-transition" key={location.pathname}>
           <Routes>
-            <Route path="/" element={<Dashboard onToggleSidebar={toggle} />} />
+            <Route
+              path="/"
+              element={
+                <Dashboard
+                  darkMode={darkMode}
+                  onToggleTheme={() => setDarkMode((value) => !value)}
+                />
+              }
+            />
             <Route
               path="/resource"
-              element={<Resource onToggleSidebar={toggle} />}
+              element={
+                <Resource
+                  darkMode={darkMode}
+                  onToggleSidebar={toggle}
+                  onToggleTheme={() => setDarkMode((value) => !value)}
+                />
+              }
             />
             <Route
               path="/report"
-              element={<Report onToggleSidebar={toggle} />}
+              element={
+                <Report
+                  darkMode={darkMode}
+                  onToggleSidebar={toggle}
+                  onToggleTheme={() => setDarkMode((value) => !value)}
+                />
+              }
             />
             <Route
               path="/weather"
-              element={<Weather onToggleSidebar={toggle} />}
+              element={
+                <Weather
+                  darkMode={darkMode}
+                  onToggleTheme={() => setDarkMode((value) => !value)}
+                />
+              }
             />
             <Route path="/news" element={<News onToggleSidebar={toggle} />} />
             <Route

@@ -150,7 +150,7 @@ export default function PatientAnalytics({ incidentRows, loading }) {
           ))}
         </div>
         <div className="patient-kpi-grid">
-          {Array.from({ length: 4 }, (_, index) => (
+          {Array.from({ length: 3 }, (_, index) => (
             <SkeletonCard key={index} variant="metric" />
           ))}
         </div>
@@ -278,19 +278,9 @@ export default function PatientAnalytics({ incidentRows, loading }) {
               icon="fa-solid fa-file-medical"
               accent="navy"
             />
-            <GenderKpiCard
-              label="Male patients"
-              value={summary.kpis.malePatients.toLocaleString()}
-              icon="fa-solid fa-person"
-              tone="blue"
-              note="Recorded values"
-            />
-            <GenderKpiCard
-              label="Female patients"
-              value={summary.kpis.femalePatients.toLocaleString()}
-              icon="fa-solid fa-person-dress"
-              tone="orange"
-              note="Recorded values"
+            <GenderSummaryCard
+              male={summary.kpis.malePatients}
+              female={summary.kpis.femalePatients}
             />
           </div>
 
@@ -448,7 +438,7 @@ export default function PatientAnalytics({ incidentRows, loading }) {
                 </div>
               </div>
 
-              <PatientDetail patient={selectedPatient} />
+              <PatientDetail key={selectedPatient?.id || 'empty'} patient={selectedPatient} />
             </div>
           </section>
         </div>
@@ -518,13 +508,26 @@ function ChartHeading({ title, icon }) {
   );
 }
 
-function GenderKpiCard({ label, value, icon, tone, note }) {
+function GenderSummaryCard({ male, female }) {
   return (
-    <article className={`patient-gender-kpi tone-${tone}`}>
-      <i className={icon} aria-hidden="true" />
-      <strong>{value}</strong>
-      <span>{label}</span>
-      <small>{note}</small>
+    <article className="patient-gender-summary" aria-label="Recorded gender counts">
+      <div className="patient-gender-summary-heading">
+        <span>Recorded gender</span>
+        <i className="fa-solid fa-venus-mars" aria-hidden="true" />
+      </div>
+      <div className="patient-gender-models">
+        <div className="patient-gender-model male">
+          <i className="fa-solid fa-person" aria-hidden="true" />
+          <strong>{male.toLocaleString()}</strong>
+          <span>Male</span>
+        </div>
+        <div className="patient-gender-model female">
+          <i className="fa-solid fa-person-dress" aria-hidden="true" />
+          <strong>{female.toLocaleString()}</strong>
+          <span>Female</span>
+        </div>
+      </div>
+      <small>Recorded values only; missing values are excluded.</small>
     </article>
   );
 }

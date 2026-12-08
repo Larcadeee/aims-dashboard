@@ -3,11 +3,11 @@ import { NavLink } from 'react-router-dom';
 
 const NAV_ITEMS = [
   { path: '/', label: 'Main', icon: 'fa-solid fa-house' },
-  { path: '/resource', label: 'Resource Tracker', icon: 'fa-solid fa-truck-medical' },
-  { path: '/report', label: 'E-Log Reports', icon: 'fa-solid fa-file-lines' },
+  { path: '/resource', label: 'Resource', icon: 'fa-solid fa-truck-medical' },
+  { path: '/report', label: 'Reports', icon: 'fa-solid fa-file-lines' },
   { path: '/weather', label: 'Weather', icon: 'fa-solid fa-cloud-sun-rain' },
-  { path: '/news', label: 'News & Updates', icon: 'fa-solid fa-newspaper' },
-  { path: '/custom', label: 'Custom View', icon: 'fa-solid fa-wand-magic-sparkles' },
+  { path: '/news', label: 'Updates', icon: 'fa-solid fa-newspaper' },
+  { path: '/custom', label: 'Custom', icon: 'fa-solid fa-wand-magic-sparkles' },
 ];
 
 export default function Sidebar({
@@ -70,6 +70,7 @@ export default function Sidebar({
             to={item.path}
             end={item.path === '/'}
             onClick={onCloseMobile}
+            aria-label={item.label}
             className={({ isActive }) =>
               `sidebar-item ${isActive ? 'active' : ''}`
             }

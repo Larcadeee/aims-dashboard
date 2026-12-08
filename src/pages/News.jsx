@@ -127,15 +127,36 @@ export default function News({ onToggleSidebar }) {
   const goNext = () => setCurrentPage((p) => Math.min(totalPages, p + 1));
 
   return (
-    <div className="container">
+    <div className="container updates-page">
       {/* Scoped Editorial Layout Styles matching the attached reference */}
       <style>{`
         .news-editorial-wrapper {
-          background-color: #ffffff;
+          background-color: var(--bg-surface);
+          border: 1px solid var(--border-light);
+          border-radius: var(--radius-lg);
+          padding: 24px;
+          box-shadow: var(--shadow-card);
+        }
+
+        .news-loading-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 16px;
+        }
+
+        .updates-state {
+          padding: 32px 20px;
           border: 1px solid #e2e8f0;
-          border-radius: 20px;
-          padding: 28px;
-          box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
+          border-radius: 12px;
+          background: #f8fafc;
+          color: #64748b;
+          text-align: center;
+        }
+
+        .updates-error {
+          border-color: #fecaca;
+          background: #fef2f2;
+          color: #b91c1c;
         }
 
         /* Top Section: Hero (Left) + Latest Post List (Right) */
@@ -502,7 +523,7 @@ export default function News({ onToggleSidebar }) {
 
         @media (max-width: 640px) {
           .news-editorial-wrapper {
-            padding: 18px;
+            padding: 16px;
           }
           .news-hero-card {
             min-height: 320px;
@@ -510,13 +531,17 @@ export default function News({ onToggleSidebar }) {
           .news-cards-grid {
             grid-template-columns: 1fr;
           }
+          .news-loading-grid {
+            grid-template-columns: 1fr;
+          }
         }
       `}</style>
 
-      <PageHeader title="News & Updates" onToggleSidebar={onToggleSidebar} />
-      <p style={{ color: '#64748b', margin: '0 0 25px 0', fontSize: '0.95rem' }}>
-        Live announcements, advisories, and updates from the official CDRRMD - Butuan Facebook Page.
-      </p>
+      <PageHeader
+        title="Updates"
+        subtitle="Latest announcements and advisories from the official CDRRMD - Butuan Facebook page."
+        onToggleSidebar={onToggleSidebar}
+      />
 
       <div className="news-editorial-wrapper">
         {loading ? (
@@ -526,27 +551,18 @@ export default function News({ onToggleSidebar }) {
             ))}
           </div>
         ) : error ? (
-          <div
-            style={{
-              textAlign: 'center',
-              color: '#ef4444',
-              background: '#fef2f2',
-              padding: 24,
-              borderRadius: 12,
-              border: '1px solid #fecaca',
-            }}
-          >
+          <div className="updates-state updates-error" role="alert">
             <i
               className="fa-solid fa-triangle-exclamation"
-              style={{ marginBottom: 10, fontSize: 24 }}
+              aria-hidden="true"
             />
-            <br />
-            <b>Unable to load news feed.</b>
-            <br />
+            <p>
+              <b>Unable to load updates.</b>
+            </p>
             <small>{error.message}</small>
           </div>
         ) : posts.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: 40, color: '#64748b' }}>
+          <div className="updates-state">
             No recent posts found on the page.
           </div>
         ) : (

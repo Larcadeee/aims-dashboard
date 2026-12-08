@@ -95,7 +95,7 @@ const WIDGET_CATALOG = [
   {
     type: 'resource-units',
     title: 'Active Fleet Units',
-    sourcePage: 'Resource Tracker',
+    sourcePage: 'Resource',
     icon: 'fa-solid fa-truck-medical',
     defaultColSpan: 6,
     defaultHeight: 'normal',
@@ -103,8 +103,8 @@ const WIDGET_CATALOG = [
   },
   {
     type: 'elog-recent',
-    title: 'Latest E-Log Incidents',
-    sourcePage: 'E-Log Reports',
+    title: 'Latest Incidents',
+    sourcePage: 'Reports',
     icon: 'fa-solid fa-file-lines',
     defaultColSpan: 6,
     defaultHeight: 'normal',
@@ -112,8 +112,8 @@ const WIDGET_CATALOG = [
   },
   {
     type: 'news-highlight',
-    title: 'CDRRMD News & Advisories',
-    sourcePage: 'News & Updates',
+    title: 'CDRRMD Updates & Advisories',
+    sourcePage: 'Updates',
     icon: 'fa-solid fa-newspaper',
     defaultColSpan: 6,
     defaultHeight: 'normal',
@@ -169,7 +169,7 @@ const DEFAULT_LAYOUT = [
   {
     id: 'w-news-1',
     type: 'news-highlight',
-    title: 'CDRRMD News & Advisories',
+    title: 'CDRRMD Updates & Advisories',
     colSpan: 6,
     height: 'normal',
     theme: 'light',
@@ -268,12 +268,21 @@ export default function CustomPage({ onToggleSidebar }) {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed.widgets) && parsed.widgets.length > 0) {
-          return parsed.widgets.map((widget) =>
-            widget.type === 'resource-units' &&
-            widget.title === 'Incident Resource Assignments'
-              ? { ...widget, title: 'Active Fleet Units' }
-              : widget
-          );
+          return parsed.widgets.map((widget) => {
+            if (
+              widget.type === 'resource-units' &&
+              widget.title === 'Incident Resource Assignments'
+            ) {
+              return { ...widget, title: 'Active Fleet Units' };
+            }
+            if (
+              widget.type === 'news-highlight' &&
+              widget.title === 'CDRRMD News & Advisories'
+            ) {
+              return { ...widget, title: 'CDRRMD Updates & Advisories' };
+            }
+            return widget;
+          });
         }
       }
     } catch (e) {
@@ -371,7 +380,7 @@ export default function CustomPage({ onToggleSidebar }) {
         }
       });
 
-    // Resource Tracker remains on its original, separate spreadsheet.
+    // Resource remains on its original, separate spreadsheet.
     fetch(RES_CSV_URL)
       .then((response) => {
         if (!response.ok) {
@@ -549,7 +558,7 @@ export default function CustomPage({ onToggleSidebar }) {
   const activeCanvas = CANVAS_THEMES[canvasTheme] || CANVAS_THEMES.light;
 
   return (
-    <div className="container">
+    <div className="container custom-page">
       <style>{`
         .cw-toolbar {
           display: flex;
@@ -557,9 +566,9 @@ export default function CustomPage({ onToggleSidebar }) {
           justify-content: space-between;
           flex-wrap: wrap;
           gap: 12px;
-          background: #ffffff;
-          border: 1px solid #e2e8f0;
-          border-radius: 16px;
+          background: var(--bg-surface);
+          border: 1px solid var(--border-light);
+          border-radius: var(--radius-lg);
           padding: 14px 18px;
           margin-bottom: 20px;
           box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
@@ -570,31 +579,41 @@ export default function CustomPage({ onToggleSidebar }) {
           flex-wrap: wrap;
           gap: 10px;
         }
+        .cw-toolbar-label {
+          color: var(--text-muted);
+          font-size: 0.82rem;
+          font-weight: 700;
+          margin-right: 4px;
+        }
+        .cw-toolbar-hint {
+          color: var(--text-muted);
+          font-size: 0.8rem;
+        }
         .cw-canvas-pill {
           display: inline-flex;
           align-items: center;
           gap: 7px;
           padding: 6px 12px;
           border-radius: 999px;
-          border: 1px solid #e2e8f0;
-          background: #f8fafc;
-          color: #475569;
+          border: 1px solid var(--border-light);
+          background: var(--bg-subtle);
+          color: var(--text-muted);
           font-size: 0.8rem;
           font-weight: 600;
           cursor: pointer;
           transition: all 0.15s ease;
         }
         .cw-canvas-pill.active {
-          background: #0f172a;
+          background: var(--primary);
           color: #ffffff;
-          border-color: #0f172a;
+          border-color: var(--primary);
         }
         .cw-canvas-board {
           border-radius: 22px;
           padding: 24px;
           min-height: 75vh;
           transition: background 0.3s ease;
-          border: 1px solid #e2e8f0;
+          border: 1px solid var(--border-light);
           position: relative;
         }
         .cw-grid {
@@ -667,9 +686,9 @@ export default function CustomPage({ onToggleSidebar }) {
 
         /* Floating Inspector Bar when a widget is selected in Edit Mode */
         .cw-inspector {
-          background: #ffffff;
-          border: 1px solid #cbd5e1;
-          border-radius: 16px;
+          background: var(--bg-surface);
+          border: 1px solid var(--border-hover);
+          border-radius: var(--radius-lg);
           padding: 16px 20px;
           margin-bottom: 20px;
           box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
@@ -694,7 +713,7 @@ export default function CustomPage({ onToggleSidebar }) {
           font-weight: 700;
           text-transform: uppercase;
           letter-spacing: 0.04em;
-          color: #64748b;
+          color: var(--text-muted);
         }
         .cw-pill-group {
           display: flex;
@@ -705,18 +724,18 @@ export default function CustomPage({ onToggleSidebar }) {
         .cw-opt-btn {
           padding: 5px 11px;
           border-radius: 8px;
-          border: 1px solid #e2e8f0;
-          background: #f8fafc;
-          color: #334155;
+          border: 1px solid var(--border-light);
+          background: var(--bg-subtle);
+          color: var(--text-main);
           font-size: 0.78rem;
           font-weight: 600;
           cursor: pointer;
           transition: all 0.15s ease;
         }
         .cw-opt-btn.active {
-          background: #2563eb;
+          background: var(--primary);
           color: #ffffff;
-          border-color: #2563eb;
+          border-color: var(--primary);
         }
         .cw-swatch-btn {
           width: 26px;
@@ -745,7 +764,7 @@ export default function CustomPage({ onToggleSidebar }) {
         .cw-drawer {
           width: 100%;
           max-width: 440px;
-          background: #ffffff;
+          background: var(--bg-surface);
           height: 100%;
           padding: 24px;
           display: flex;
@@ -761,8 +780,8 @@ export default function CustomPage({ onToggleSidebar }) {
           gap: 12px;
           padding: 14px;
           border-radius: 12px;
-          border: 1px solid #e2e8f0;
-          background: #f8fafc;
+          border: 1px solid var(--border-light);
+          background: var(--bg-subtle);
           transition: all 0.15s ease;
         }
         .cw-catalog-item:hover {
@@ -778,7 +797,11 @@ export default function CustomPage({ onToggleSidebar }) {
         }
       `}</style>
 
-      <PageHeader title="Custom Workspace" onToggleSidebar={onToggleSidebar}>
+      <PageHeader
+        title="Custom"
+        subtitle="Build a tailored view from the dashboard widgets."
+        onToggleSidebar={onToggleSidebar}
+      >
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button
             type="button"
@@ -810,7 +833,7 @@ export default function CustomPage({ onToggleSidebar }) {
       {/* Top Customization Bar: Canvas Background Theme + Reset */}
       <div className="cw-toolbar">
         <div className="cw-toolbar-group">
-          <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#475569', marginRight: 4 }}>
+          <span className="cw-toolbar-label">
             <i className="fa-solid fa-palette" style={{ color: '#2563eb', marginRight: 6 }} />
             Board Theme:
           </span>
@@ -835,7 +858,7 @@ export default function CustomPage({ onToggleSidebar }) {
         </div>
 
         <div className="cw-toolbar-group">
-          <span style={{ fontSize: '0.8rem', color: '#64748b' }}>
+          <span className="cw-toolbar-hint">
             {isEditing
               ? 'Click any widget below to customize its theme, size, and angle.'
               : 'Workspace is locked.'}
@@ -1040,10 +1063,10 @@ export default function CustomPage({ onToggleSidebar }) {
               style={{ fontSize: '2.5rem', marginBottom: 12, color: '#2563eb' }}
             />
             <h3 style={{ margin: '0 0 8px 0', color: canvasTheme === 'dark' ? '#fff' : '#0f172a' }}>
-              Your Custom Workspace is Empty
+              Your board is empty
             </h3>
             <p style={{ margin: '0 0 18px 0' }}>
-              Pick widgets from Dashboard, Resource Tracker, E-Log, Weather, or News to build your view.
+              Pick widgets from Dashboard, Resource, Reports, Weather, or Updates to build your view.
             </p>
             <button
               type="button"
@@ -1182,28 +1205,18 @@ export default function CustomPage({ onToggleSidebar }) {
           }}
         >
           <div className="cw-drawer">
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                borderBottom: '1px solid #e2e8f0',
-                paddingBottom: 14,
-              }}
-            >
+            <div className="cw-drawer-header">
               <div>
-                <h3 style={{ margin: 0, fontSize: '1.15rem', color: '#0f172a' }}>
-                  Widget Library
-                </h3>
-                <p style={{ margin: '4px 0 0 0', fontSize: '0.82rem', color: '#64748b' }}>
+                <h3 className="cw-drawer-title">Widget Library</h3>
+                <p className="cw-drawer-description">
                   Select any component from across AIMS pages
                 </p>
               </div>
               <button
                 type="button"
                 className="cw-icon-btn"
-                style={{ color: '#0f172a' }}
                 onClick={() => setCatalogOpen(false)}
+                aria-label="Close widget library"
               >
                 <i className="fa-solid fa-xmark" />
               </button>
@@ -1215,27 +1228,14 @@ export default function CustomPage({ onToggleSidebar }) {
                 return (
                   <div key={item.type} className="cw-catalog-item">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <div
-                        style={{
-                          width: 40,
-                          height: 40,
-                          borderRadius: 10,
-                          background: '#eff6ff',
-                          color: '#2563eb',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontSize: '1.05rem',
-                          flexShrink: 0,
-                        }}
-                      >
+                      <div className="cw-catalog-icon">
                         <i className={item.icon} />
                       </div>
                       <div>
-                        <div style={{ fontWeight: 700, fontSize: '0.9rem', color: '#0f172a' }}>
+                        <div className="cw-catalog-name">
                           {item.title}
                         </div>
-                        <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                        <div className="cw-catalog-source">
                           Source: <b>{item.sourcePage}</b>
                           {count > 0 ? ` • ${count} on board` : ''}
                         </div>

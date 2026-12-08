@@ -31,7 +31,7 @@ export function computeMetrics(data) {
 
 // --- Turn-around time trend ---------------------------------------------
 
-export function renderTrendChart(elementId, data) {
+export function renderTrendChart(elementId, data, theme = 'light') {
   const el = document.getElementById(elementId);
   if (!el) return;
 
@@ -74,12 +74,12 @@ export function renderTrendChart(elementId, data) {
     margin: { t: 20, r: 20, l: 50, b: 40 },
     paper_bgcolor: 'rgba(0,0,0,0)',
     plot_bgcolor: 'rgba(0,0,0,0)',
-    font: { family: 'inherit', color: '#64748b' },
+    font: { family: 'inherit', color: theme === 'dark' ? '#cbd5e1' : '#64748b' },
     hovermode: 'x unified',
     yaxis: {
       title: 'Minutes to Facility',
-      gridcolor: '#e2e8f0',
-      zerolinecolor: '#cbd5e1',
+      gridcolor: theme === 'dark' ? '#334155' : '#e2e8f0',
+      zerolinecolor: theme === 'dark' ? '#475569' : '#cbd5e1',
       zerolinewidth: 2,
     },
     xaxis: { title: '', showgrid: false, zeroline: false },
@@ -93,17 +93,23 @@ export function renderTrendChart(elementId, data) {
 
 // --- Barangay heat map (No API Key Required) -----------------------------
 
-export function renderMap(elementId, data, geoJson) {
+export function normalizeBarangayName(value) {
+  return String(value || '')
+    .toUpperCase()
+    .trim()
+    .replace(/\s*POBLACION\s*\(BARANGAY\s*\d+.*?\)\s*/g, '')
+    .replace('PORT POYOHON', 'FORT POYOHON')
+    .replace('JOSE RIZAL', 'J.P. RIZAL');
+}
+
+export function renderMap(elementId, data, geoJson, theme = 'light') {
   const el = document.getElementById(elementId);
   if (!el || !geoJson || !window.Plotly) return;
 
   const counts = {};
   data.forEach((row) => {
-    if (row['Barangay']) {
-      let bg = row['Barangay'].toUpperCase().trim();
-      bg = bg.replace(/\s*POBLACION\s*\(BARANGAY\s*\d+.*?\)\s*/g, '');
-      bg = bg.replace('PORT POYOHON', 'FORT POYOHON');
-      bg = bg.replace('JOSE RIZAL', 'J.P. RIZAL');
+    const bg = normalizeBarangayName(row['Barangay']);
+    if (bg) {
       counts[bg] = (counts[bg] || 0) + 1;
     }
   });
@@ -125,6 +131,7 @@ export function renderMap(elementId, data, geoJson) {
     z: zValues,
     featureidkey: 'properties.BRANGAY',
     colorscale: 'Reds',
+    showscale: false,
     hoverinfo: 'location+z',
     marker: {
       opacity: 0.75,
@@ -136,7 +143,7 @@ export function renderMap(elementId, data, geoJson) {
   // never requests a Mapbox access token.
  const layout = {
     mapbox: {
-      style: 'open-street-map', // Free built-in light map, NO API key or watermark
+     style: theme === 'dark' ? 'carto-darkmatter' : 'open-street-map',
       center: { lat: 8.94, lon: 125.54 },
       zoom: 12.5,
     },
@@ -147,6 +154,7 @@ export function renderMap(elementId, data, geoJson) {
 
   window.Plotly.newPlot(elementId, [trace], layout, {
     responsive: true,
+    scrollZoom: true,
     displayModeBar: false,
   });
 }
@@ -222,7 +230,7 @@ const TYPE_COLORS = [
   '#64748b',
 ];
 
-export function renderTypeChart(elementId, data) {
+export function renderTypeChart(elementId, data, theme = 'light') {
   const el = document.getElementById(elementId);
   if (!el) return;
 
@@ -254,7 +262,11 @@ export function renderTypeChart(elementId, data) {
   const layout = {
     margin: { t: 10, b: 10, l: 0, r: 0 },
     showlegend: true,
-    legend: SIDE_LEGEND,
+    legend: {
+      ...SIDE_LEGEND,
+      font: { ...SIDE_LEGEND.font, color: theme === 'dark' ? '#cbd5e1' : '#64748b' },
+    },
+    font: { color: theme === 'dark' ? '#cbd5e1' : '#64748b' },
     paper_bgcolor: 'rgba(0,0,0,0)',
     plot_bgcolor: 'rgba(0,0,0,0)',
   };

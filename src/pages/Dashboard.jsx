@@ -1,31 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import PageHeader from '../components/PageHeader.jsx';
-import PatientAnalytics from '../components/PatientAnalytics.jsx';
-import { SkeletonNotice } from '../components/Skeletons.jsx';
 import { fetchIncidentRows, getResourceTeam } from '../data/incidents.js';
 import { applyDashboardFilters, P1_REGEX, P2_REGEX } from '../utils/filters.js';
 import { getAverageElapsedTime } from '../utils/time.js';
 import {
   computeMetrics,
   renderMap,
-  renderRadiusChart,
   renderTrendChart,
   renderTypeChart,
 } from '../utils/chart.js';
 import { useFlatpickr } from '../utils/hooks.js';
-import { exportSections, triggerDownload } from '../utils/exportImage.js';
 
 const GEOJSON_URL = `${import.meta.env.BASE_URL}data/Boundary.json`;
-
-// Section registry used by the export modal.
-const EXPORT_SECTIONS = [
-  { id: 'metrics', label: 'Key Metrics', icon: 'fa-solid fa-chart-simple' },
-  { id: 'heatmap', label: 'Heat Map', icon: 'fa-solid fa-map-location-dot' },
-  { id: 'donuts', label: 'KM Radius & Incident Types', icon: 'fa-solid fa-chart-pie' },
-  { id: 'averages', label: 'Average Times', icon: 'fa-regular fa-clock' },
-  { id: 'trend', label: 'Turn-Around Time Trend', icon: 'fa-solid fa-chart-line' },
-];
 
 const AVERAGE_TIME_COLUMNS = [
   {
@@ -85,11 +71,7 @@ const AVERAGE_TIME_COLUMNS = [
 const TRAUMA_MEDICAL_REGEX =
   /^(trauma|medical)\s*\(\s*health\s*related\s*emergency\s*\)$/i;
 
-// Realistic Average Time Filter:
-// - If a row is Priority 1: Type of Incident must be Trauma or Medical only.
-// - If a row is Priority 2: All valid Priority 2 incident types are included.
-// - Because `filtered` already respects the top Priority dropdown ('All', 'Priority 1', 'Priority 2'),
-//   selecting Priority 1 shows P1 (Trauma & Medical), selecting Priority 2 shows P2, and 'All' combines both.
+// Include eligible Priority 1 and Priority 2 rows in the response-time averages.
 function isRealisticAvgTimeRow(row) {
   const rawType = (row['Type of Incident'] || '').replace(/\s+/g, ' ').trim();
   const rawPriority = (row['Priority'] || '').trim();
@@ -121,9 +103,8 @@ function isRealisticAvgTimeRow(row) {
   return false;
 }
 
-export default function Dashboard({ onToggleSidebar }) {
+export default function Dashboard({ darkMode, onToggleTheme }) {
   const [rawData, setRawData] = useState([]);
-  const [activeTab, setActiveTab] = useState('metrics');
   const [geoJson, setGeoJson] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -132,15 +113,6 @@ export default function Dashboard({ onToggleSidebar }) {
   const [priority, setPriority] = useState('All');
   const [selectedTeams, setSelectedTeams] = useState([]);
   const [dateVal, setDateVal] = useState('');
-
-  // Export modal state
-  const [exportOpen, setExportOpen] = useState(false);
-  const [exportMode, setExportMode] = useState('download');
-  const [exportSectionsSelected, setExportSectionsSelected] = useState(
-    () => new Set(EXPORT_SECTIONS.map((s) => s.id))
-  );
-  const [exporting, setExporting] = useState(false);
-  const [exportMessage, setExportMessage] = useState(null);
 
   // Refs for the imperative widgets
   const teamSelectRef = useRef(null);
@@ -237,6 +209,26 @@ export default function Dashboard({ onToggleSidebar }) {
 
   const metrics = useMemo(() => computeMetrics(filtered), [filtered]);
 
+  const topBarangays = useMemo(() => {
+    const counts = new Map();
+    filtered.forEach((row) => {
+      const barangay = String(row['Barangay'] || '').trim();
+      if (!barangay) return;
+      counts.set(barangay, (counts.get(barangay) || 0) + 1);
+    });
+
+    const maxCount = Math.max(1, ...[...counts.values()]);
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 10)
+      .map(([name, count], index) => ({
+        name,
+        count,
+        rank: index + 1,
+        width: `${Math.max(12, (count / maxCount) * 100)}%`,
+      }));
+  }, [filtered]);
+
   // Filter rows for realistic Average Times based on the active Priority selection:
   // - Priority 1 rows only include Trauma & Medical
   // - Priority 2 rows include valid Priority 2 dispatches
@@ -255,477 +247,199 @@ export default function Dashboard({ onToggleSidebar }) {
     }));
   }, [avgTimesFiltered, loading]);
 
-  // Dynamic badge & subtitle reflecting whether Priority 1, Priority 2, or All is selected
-  const avgFilterBadge =
-    priority === 'Priority 1'
-      ? `P1 • Trauma & Medical (${avgTimesFiltered.length})`
-      : priority === 'Priority 2'
-      ? `Priority 2 (${avgTimesFiltered.length})`
-      : `P1 (Trauma/Med) & P2 (${avgTimesFiltered.length})`;
-
-  const avgFilterSubtitle =
-    priority === 'Priority 1'
-      ? 'Priority 1 — Trauma & Medical (Health Related Emergency) only'
-      : priority === 'Priority 2'
-      ? 'Showing Priority 2 dispatches'
-      : 'P1 (Trauma & Medical only) + Priority 2 dispatches';
-
   // --- Charts (re-render whenever filtered data changes) --------------
   useEffect(() => {
-    if (loading || activeTab !== 'metrics') return;
-    renderTrendChart('chartDiv', avgTimesFiltered);
-  }, [avgTimesFiltered, loading, activeTab]);
+    if (loading) return;
+    renderTrendChart('chartDiv', avgTimesFiltered, darkMode ? 'dark' : 'light');
+  }, [avgTimesFiltered, loading, darkMode]);
 
   useEffect(() => {
-    if (loading || activeTab !== 'metrics') return;
-    renderMap('mapDiv', filtered, geoJson);
-  }, [filtered, geoJson, loading, activeTab]);
+    if (loading) return;
+    renderMap('mapDiv', filtered, geoJson, darkMode ? 'dark' : 'light');
+  }, [filtered, geoJson, loading, darkMode]);
 
   useEffect(() => {
-    if (loading || activeTab !== 'metrics') return;
-    renderRadiusChart('radiusChartDiv', filtered);
-  }, [filtered, loading, activeTab]);
+    if (loading) return;
+    renderTypeChart('typeChartDiv', filtered, darkMode ? 'dark' : 'light');
+  }, [filtered, loading, darkMode]);
 
-  useEffect(() => {
-    if (loading || activeTab !== 'metrics') return;
-    renderTypeChart('typeChartDiv', filtered);
-  }, [filtered, loading, activeTab]);
+  const notificationToFacility = averageTimesList.find(
+    (item) => item.label === 'Notification to Facility'
+  )?.value;
+  const notificationToBase = averageTimesList.find(
+    (item) => item.label === 'Notification to Base'
+  )?.value;
 
-  // --- Export (download / copy) ---------------------------------------
-  const toggleExportSection = (id) => {
-    setExportSectionsSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
-  const runExport = async () => {
-    if (exporting) return;
-    const ids = [...exportSectionsSelected];
-    if (ids.length === 0) {
-      setExportMessage({ type: 'error', text: 'Pick at least one section.' });
-      return;
-    }
-    setExporting(true);
-    setExportMessage({
-      type: 'info',
-      text: exportMode === 'copy' ? 'Rendering PNG…' : 'Generating PNG…',
-    });
-    try {
-      const blob = await exportSections(ids);
-      if (exportMode === 'copy') {
-        if (navigator.clipboard && window.ClipboardItem) {
-          await navigator.clipboard.write([
-            new ClipboardItem({ 'image/png': blob }),
-          ]);
-          setExportMessage({
-            type: 'success',
-            text: 'Copied to clipboard! Paste into Canva with ⌘V / Ctrl+V.',
-          });
-        } else {
-          triggerDownload(blob, 'main-dashboard.png');
-          setExportMessage({
-            type: 'info',
-            text: 'Clipboard not available — downloaded the PNG instead.',
-          });
-        }
-      } else {
-        triggerDownload(blob, 'main-dashboard.png');
-        setExportMessage({ type: 'success', text: 'Download started.' });
-      }
-    } catch (err) {
-      console.error('Export failed:', err);
-      setExportMessage({
-        type: 'error',
-        text: `Export failed: ${err.message || 'unknown error'}.`,
-      });
-    } finally {
-      setExporting(false);
-    }
+  const togglePriority = (level) => {
+    setPriority((current) => (current === level ? 'All' : level));
   };
 
   return (
-    <div className="container">
-      {/* Clean 2-column scrollable grid for the 10 Average Time cards */}
-      <style>{`
-        .avg-all-panel {
-          display: flex;
-          flex-direction: column;
-          max-height: 430px;
-        }
-        .avg-all-header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 8px;
-          margin-bottom: 4px;
-        }
-        .avg-filter-note {
-          font-size: 0.72rem;
-          color: #64748b;
-          margin-bottom: 10px;
-          font-weight: 500;
-        }
-        .avg-all-grid {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 10px;
-          overflow-y: auto;
-          padding-top: 2px;
-          padding-right: 4px;
-        }
-        .avg-all-grid::-webkit-scrollbar {
-          width: 5px;
-        }
-        .avg-all-grid::-webkit-scrollbar-thumb {
-          background: #cbd5e1;
-          border-radius: 999px;
-        }
-        @media (max-width: 540px) {
-          .avg-all-grid {
-            grid-template-columns: 1fr;
-          }
-        }
-      `}</style>
-
-      <PageHeader
-        title={activeTab === 'metrics' ? 'Live Key Metrics' : 'Patient Analytics'}
-        onToggleSidebar={onToggleSidebar}
-      />
-
-      <div className="dashboard-tabs" role="tablist" aria-label="Dashboard views">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'metrics'}
-          className={activeTab === 'metrics' ? 'active' : ''}
-          onClick={() => setActiveTab('metrics')}
-        >
-          <i className="fa-solid fa-chart-simple" aria-hidden="true" /> Metrics
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'patient'}
-          className={activeTab === 'patient' ? 'active' : ''}
-          onClick={() => setActiveTab('patient')}
-        >
-          <i className="fa-solid fa-hospital-user" aria-hidden="true" /> Patient
-        </button>
-      </div>
-
-      {error && (
-        <div className="panel" style={{ color: '#dc3545' }}>
-          Failed to load dashboard data: {error.message}
-        </div>
-      )}
-
-      <div key={activeTab} className="dashboard-tab-content">
-        {activeTab === 'metrics' ? (
-        <>
-      <div className="filter-bar" data-section="filters">
-        <div className="filter-card">
-          <label htmlFor="filter-priority" className="filter-card-label">
-            <i className="fa-solid fa-flag" /> Priority
-          </label>
-          <select
-            id="filter-priority"
-            className="form-control filter-select"
-            value={priority}
-            onChange={(e) => setPriority(e.target.value)}
-          >
-            <option value="All">All Priorities</option>
-            <option value="Priority 1">Priority 1</option>
-            <option value="Priority 2">Priority 2</option>
-          </select>
-        </div>
-
-        <div className="filter-card">
-          <label htmlFor="filter-team" className="filter-card-label">
-            <i className="fa-solid fa-people-group" /> Team
-          </label>
-          <select
-            id="filter-team"
-            className="form-control"
-            multiple
-            ref={teamSelectRef}
-            style={{ minWidth: 0, maxWidth: '100%' }}
-          >
-            {teams.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="filter-card">
-          <label htmlFor="filter-date" className="filter-card-label">
-            <i className="fa-regular fa-calendar" /> Date Range
-          </label>
-          <input
-            type="text"
-            id="filter-date"
-            className="form-control filter-select"
-            placeholder="Select date range"
-            title="Filter by date range"
-            ref={dateInputRef}
-            style={{ backgroundColor: '#ffffff' }}
-          />
+    <div className="dashboard-live" data-section="main-live-monitoring">
+      <div id="map-background" className="dashboard-map-canvas" data-section="heatmap">
+        <div id="mapDiv" className="dashboard-map" aria-label="Butuan City incident heat map">
+          {loading && <span className="soft-skeleton-line soft-skeleton-chart" />}
         </div>
       </div>
 
-      {loading && <SkeletonNotice>Loading live metrics</SkeletonNotice>}
-
-      <div className="metrics-grid" data-section="metrics">
-        <MetricCard
-          label="Total Incident"
-          value={loading ? '…' : metrics.total.toLocaleString()}
-          loading={loading}
-        />
-        <MetricCard
-          label="Incident Calls"
-          value={loading ? '…' : metrics.incident.toLocaleString()}
-          loading={loading}
-        />
-        <MetricCard
-          label="Priority 1 "
-          value={loading ? '…' : metrics.p1.toLocaleString()}
-          loading={loading}
-        />
-        <MetricCard
-          label="Priority 2 "
-          value={loading ? '…' : metrics.p2.toLocaleString()}
-          loading={loading}
-        />
-        <MetricCard
-          label="Disregarded / N/A"
-          value={loading ? '…' : metrics.disregarded.toLocaleString()}
-          loading={loading}
-        />
-      </div>
-
-      <hr />
-
-      <div className="layout-75-25" data-section="map-and-donuts">
-        <div className="panel panel-no-margin" data-section="heatmap">
-          <h3>Butuan City Incident Heat Map</h3>
-          <div id="mapDiv">
-            {loading && <span className="soft-skeleton-line soft-skeleton-chart" />}
+      <div className="live-workspace app-overlay">
+        <header className="live-filter-header app-card">
+          <div className="live-header-title">
+            <h1>Butuan City · Live Monitoring</h1>
           </div>
-        </div>
 
-        <div className="panel stacked-charts-panel" data-section="donuts">
-          <h3 className="chart-subtitle">KM Radius Distribution</h3>
-          <div id="radiusChartDiv">
-            {loading && <span className="soft-skeleton-line soft-skeleton-chart" />}
-          </div>
-          <hr className="chart-divider" />
-          <h3 className="chart-subtitle">Incident Types</h3>
-          <div
-            style={{
-              flex: 1,
-              display: 'flex',
-              flexDirection: 'column',
-              minHeight: 0,
-            }}
-          >
-            <div
-              id="typeChartDiv"
-              style={{ flex: 1, minHeight: 0, width: '100%' }}
+          <div className="live-header-controls">
+            <div className="live-priority-toggle" role="group" aria-label="Priority filters">
+              <button
+                type="button"
+                aria-pressed={priority === 'All' || priority === 'Priority 1'}
+                className={priority === 'All' || priority === 'Priority 1' ? 'active p1' : ''}
+                onClick={() => togglePriority('Priority 1')}
+              >
+                Prio 1
+              </button>
+              <button
+                type="button"
+                aria-pressed={priority === 'All' || priority === 'Priority 2'}
+                className={priority === 'All' || priority === 'Priority 2' ? 'active p2' : ''}
+                onClick={() => togglePriority('Priority 2')}
+              >
+                Prio 2
+              </button>
+            </div>
+
+            <select
+              id="filter-team"
+              className="live-team-filter"
+              multiple
+              ref={teamSelectRef}
+              aria-label="Filter by responding team"
             >
+              {teams.map((team) => (
+                <option key={team} value={team}>{team}</option>
+              ))}
+            </select>
+
+            <input
+              type="text"
+              id="filter-date"
+              className="live-date-filter"
+              placeholder="Date range"
+              title="Filter by date range"
+              ref={dateInputRef}
+            />
+
+            <button
+              type="button"
+              className="live-header-icon"
+              onClick={onToggleTheme}
+              aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+              aria-pressed={darkMode}
+              title={darkMode ? 'Light mode' : 'Dark mode'}
+            >
+              <i className={`fa-solid ${darkMode ? 'fa-sun' : 'fa-moon'}`} />
+            </button>
+          </div>
+        </header>
+
+        {error && (
+          <div className="live-error" role="alert">
+            Failed to load dashboard data: {error.message}
+          </div>
+        )}
+
+        <div className="live-middle-row">
+          <section className="live-kpi-grid app-card" aria-label="Live dispatch metrics" data-section="metrics">
+            <MetricCard
+              label="Total calls"
+              value={loading ? '…' : metrics.total.toLocaleString()}
+              loading={loading}
+              detail="+ live incident records"
+              tone="neutral"
+            />
+            <MetricCard
+              label="Incident calls"
+              value={loading ? '…' : metrics.incident.toLocaleString()}
+              loading={loading}
+              detail={`${metrics.disregarded.toLocaleString()} disregarded / N/A`}
+              tone="info"
+            />
+            <MetricCard
+              label="Avg response"
+              value={notificationToFacility || '…'}
+              loading={loading}
+              detail="Based on filtered incidents"
+              tone="success"
+            />
+            <MetricCard
+              label="Avg to base"
+              value={notificationToBase || '…'}
+              loading={loading}
+              detail={priority === 'All' ? 'All priorities' : priority}
+              tone="neutral"
+            />
+          </section>
+        </div>
+
+        <section className="live-analytics-row" aria-label="Incident analytics">
+          <article className="live-analytics-card app-card" data-section="donuts">
+            <div className="live-card-header">
+              <h2>Incident types</h2>
+              <span>{loading ? '…' : `${metrics.total.toLocaleString()} total`}</span>
+            </div>
+            <div className="live-type-chart" id="typeChartDiv">
               {loading && <span className="soft-skeleton-line soft-skeleton-chart" />}
             </div>
-          </div>
-        </div>
+          </article>
+
+          <article className="live-analytics-card app-card live-barangays" data-section="heatmap">
+            <div className="live-card-header">
+              <h2>Top 10 Brgys. in Butuan</h2>
+              <span>{loading ? '…' : `${metrics.total.toLocaleString()} calls`}</span>
+            </div>
+            <div className="live-barangay-grid">
+              {topBarangays.length === 0 && !loading ? (
+                <div className="live-empty-state">No barangay data</div>
+              ) : (
+                topBarangays.map((barangay) => (
+                  <div className="live-barangay-item" key={barangay.name}>
+                    <div className="live-barangay-label">
+                      <span>{barangay.rank}. {barangay.name}</span>
+                      <strong>{barangay.count}</strong>
+                    </div>
+                    <div className="live-barangay-track">
+                      <span style={{ width: barangay.width }} />
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </article>
+
+          <article className="live-analytics-card app-card" data-section="trend">
+            <div className="live-card-header">
+              <h2>Notification → Base trend</h2>
+              <span>minutes</span>
+            </div>
+            <div className="live-trend-chart" id="chartDiv">
+              {loading && <span className="soft-skeleton-line soft-skeleton-chart" />}
+            </div>
+          </article>
+        </section>
       </div>
 
-      <hr />
-
-      <div className="layout-30-70" data-section="trend-and-averages">
-        <div
-          className="panel panel-no-margin avg-all-panel"
-          data-section="averages"
-        >
-          <div className="avg-all-header">
-            <h3 style={{ margin: 0 }}>Average Times</h3>
-            <span style={{ fontSize: '0.73rem', color: '#2563eb', fontWeight: 700 }}>
-              {avgFilterBadge}
-            </span>
-          </div>
-          <div className="avg-filter-note">{avgFilterSubtitle}</div>
-
-          <div className="avg-all-grid">
-            {averageTimesList.map((item) => (
-              <MiniMetric
-                key={`${item.start}-${item.end}`}
-                label={item.label}
-                value={item.value}
-                loading={loading}
-              />
-            ))}
-          </div>
-        </div>
-
-        <div className="panel panel-no-margin" data-section="trend">
-          <h3>Notification-to-Facility Response Trend</h3>
-          <div id="chartDiv">
-            {loading && <span className="soft-skeleton-line soft-skeleton-chart" />}
-          </div>
-        </div>
-      </div>
-
-      <hr />
-
-      <ExportModal
-        open={exportOpen}
-        onClose={() => setExportOpen(false)}
-        onDownload={() => void runExport()}
-        onCopy={() => void runExport()}
-        sections={EXPORT_SECTIONS}
-        selected={exportSectionsSelected}
-        onToggle={toggleExportSection}
-        mode={exportMode}
-        exporting={exporting}
-        message={exportMessage}
-      />
-        </>
-      ) : (
-          <PatientAnalytics incidentRows={rawData} loading={loading} />
-        )}
-      </div>
     </div>
   );
 }
 
-function MetricCard({ label, value, loading }) {
+function MetricCard({ label, value, loading, detail, tone }) {
   return (
-    <div className="metric-card">
-      <div className="metric-label">{label}</div>
-      <div className="metric-value">
+    <div className={`live-kpi-card ${tone || ''}`}>
+      <div className="live-kpi-label">{label}</div>
+      <div className="live-kpi-value">
         {loading ? <span className="soft-skeleton-line soft-skeleton-value" /> : value}
       </div>
-    </div>
-  );
-}
-
-function MiniMetric({ label, value, loading }) {
-  return (
-    <div className="mini-metric-card">
-      <div className="mini-metric-label" style={{ fontSize: '0.75rem', lineHeight: 1.3 }}>
-        {label}
-      </div>
-      <div className="mini-metric-value" style={{ fontSize: '1.15rem' }}>
-        {loading ? <span className="soft-skeleton-line soft-skeleton-value" /> : value}
-      </div>
-    </div>
-  );
-}
-
-function ExportModal({
-  open,
-  onClose,
-  onDownload,
-  onCopy,
-  sections,
-  selected,
-  onToggle,
-  mode,
-  exporting,
-  message,
-}) {
-  if (!open) return null;
-
-  const isCopy = mode === 'copy';
-
-  return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true">
-      <div className="modal-card" style={{ maxWidth: 540 }}>
-        <div className="modal-header">
-          <h3 style={{ margin: 0 }}>
-            <i
-              className={
-                isCopy ? 'fa-regular fa-copy' : 'fa-solid fa-download'
-              }
-            />{' '}
-            {isCopy ? 'Copy to clipboard' : 'Download PNG'}
-          </h3>
-          <button
-            className="sidebar-close"
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-          >
-            <i className="fa-solid fa-xmark" />
-          </button>
-        </div>
-        <p style={{ marginTop: 0, color: '#64748b' }}>
-          {isCopy
-            ? 'Pick the sections to capture. We’ll copy a single PNG to your clipboard so you can paste it into Canva with ⌘V / Ctrl+V.'
-            : 'Pick the sections to include in the exported PNG.'}
-        </p>
-
-        <div className="export-grid">
-          {sections.map((s) => {
-            const checked = selected.has(s.id);
-            return (
-              <label
-                key={s.id}
-                className={`export-tile ${checked ? 'checked' : ''}`}
-              >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => onToggle(s.id)}
-                />
-                <i className={s.icon} />
-                <span>{s.label}</span>
-              </label>
-            );
-          })}
-        </div>
-
-        {message && (
-          <div className={`export-message ${message.type}`}>
-            {message.type === 'info' && (
-              <span className="spinner" style={{ marginRight: 8 }} />
-            )}
-            {message.text}
-          </div>
-        )}
-
-        <div className="modal-actions">
-          <button
-            className="btn btn-secondary"
-            type="button"
-            onClick={onClose}
-            disabled={exporting}
-          >
-            Cancel
-          </button>
-          {isCopy ? (
-            <button
-              className="btn btn-primary"
-              type="button"
-              onClick={onCopy}
-              disabled={exporting}
-            >
-              <i className="fa-regular fa-copy" /> Copy as Image
-            </button>
-          ) : (
-            <button
-              className="btn btn-primary"
-              type="button"
-              onClick={onDownload}
-              disabled={exporting}
-            >
-              <i className="fa-solid fa-download" /> Download PNG
-            </button>
-          )}
-        </div>
-      </div>
+      {detail && <div className="live-kpi-detail">{detail}</div>}
     </div>
   );
 }

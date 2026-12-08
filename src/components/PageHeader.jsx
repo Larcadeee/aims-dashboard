@@ -1,6 +1,6 @@
 import React from 'react';
 
-export default function PageHeader({ title, onToggleSidebar, children }) {
+export default function PageHeader({ title, subtitle, onToggleSidebar, children }) {
   return (
     <header className="page-header">
       <div className="page-header-left">
@@ -12,7 +12,10 @@ export default function PageHeader({ title, onToggleSidebar, children }) {
         >
           <i className="fa-solid fa-bars" />
         </button>
-        <h2 className="page-title">{title}</h2>
+        <div className="page-title-group">
+          <h2 className="page-title">{title}</h2>
+          {subtitle && <p className="page-subtitle">{subtitle}</p>}
+        </div>
       </div>
       {children && <div className="page-header-actions">{children}</div>}
     </header>

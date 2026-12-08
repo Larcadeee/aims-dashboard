@@ -211,15 +211,6 @@ function makeAssessment(records, field) {
   };
 }
 
-function getMostCommon(distribution) {
-  if (!distribution.length) return '—';
-  const highestCount = distribution[0].count;
-  return distribution
-    .filter((entry) => entry.count === highestCount)
-    .map((entry) => entry.label)
-    .join(', ');
-}
-
 function compareRecordedPatientCounts(records) {
   const incidents = new Map();
   records.forEach((record) => {
@@ -255,11 +246,6 @@ function compareRecordedPatientCounts(records) {
 
 export function summarizePatientRecords(records) {
   const incidentCount = new Set(records.map((record) => record.incidentIndex)).size;
-  const genderDistribution = makeDistribution(
-    records.filter((record) => record.genderCategory !== 'Gender missing'),
-    (record) => record.genderCategory
-  );
-  const ageDistribution = makeDistribution(records, (record) => record.ageGroup);
 
   const monthlyCounts = new Map();
   records.forEach((record) => {
@@ -282,28 +268,8 @@ export function summarizePatientRecords(records) {
       patientIncidents: incidentCount,
       malePatients: records.filter((record) => record.genderCategory === 'Male').length,
       femalePatients: records.filter((record) => record.genderCategory === 'Female').length,
-      otherGender: records.filter(
-        (record) =>
-          record.genderCategory !== 'Male' &&
-          record.genderCategory !== 'Female' &&
-          record.genderCategory !== 'Gender missing'
-      ).length,
-      missingGender: records.filter((record) => record.genderCategory === 'Gender missing').length,
-      averagePatientsPerIncident: incidentCount ? records.length / incidentCount : 0,
-      mostAffectedBarangay: getMostCommon(
-        makeDistribution(records, (record) => record.incident['Barangay'])
-      ),
-      commonIncidentType: getMostCommon(
-        makeDistribution(records, (record) => record.incident['Type of Incident'])
-      ),
-      commonNoiMoi: getMostCommon(
-        makeDistribution(records, (record) => record.incident['NOI/MOI'])
-      ),
     },
     sourceCountCheck: compareRecordedPatientCounts(records),
-    genderDistribution,
-    genderMissing: records.filter((record) => record.genderCategory === 'Gender missing').length,
-    ageDistribution,
     barangayDistribution: makeDistribution(records, (record) => record.incident['Barangay']),
     typeDistribution: makeDistribution(records, (record) => record.incident['Type of Incident']),
     noiMoiDistribution: makeDistribution(records, (record) => record.incident['NOI/MOI']),
@@ -315,9 +281,6 @@ export function summarizePatientRecords(records) {
       .map(([label, count]) => ({ label, count }))
       .sort((a, b) => a.label.localeCompare(b.label)),
     priorityDistribution: makeDistribution(records, (record) => record.incident['Priority']),
-    signsSymptomsDistribution: makeDistribution(records, (record) =>
-      record.incident['Signs/Symptoms']
-    ),
     assessments: {
       ...Object.fromEntries(
         categoricalAssessments.map((field) => [field, makeAssessment(records, field)])

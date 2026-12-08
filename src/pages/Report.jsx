@@ -32,6 +32,19 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+function csvCell(value) {
+  const text = String(value ?? '');
+  const safeText = /^[\s]*[=+\-@]/.test(text) ? `'${text}` : text;
+  return `"${safeText.replace(/"/g, '""')}"`;
+}
+
+function priorityClass(value) {
+  const priority = String(value ?? '').trim().toUpperCase();
+  if (/^(P1|PRIORITY\s*1|1)$/.test(priority)) return 'is-priority-one';
+  if (/^(P2|PRIORITY\s*2|2)$/.test(priority)) return 'is-priority-two';
+  return '';
+}
+
 function compareIncidentValues(left, right, column) {
   const leftText = String(left ?? '').trim();
   const rightText = String(right ?? '').trim();
@@ -85,14 +98,21 @@ const PRINT_COLUMNS = [
 ];
 
 // Incident records can be searched, filtered, and batch printed.
-export default function Report({ onToggleSidebar }) {
+export default function Report({
+  onToggleSidebar,
+  darkMode = false,
+  onToggleTheme,
+}) {
   const [headers, setHeaders] = useState([]);
   const [allRows, setAllRows] = useState([]);
   const [dateVal, setDateVal] = useState('');
   const [timeInput, setTimeInput] = useState('');
   const [searchInput, setSearchInput] = useState('');
+  const [priorityFilter, setPriorityFilter] = useState('All');
+  const [barangayFilter, setBarangayFilter] = useState('All');
   const [sortBy, setSortBy] = useState('Timestamp');
   const [sortDirection, setSortDirection] = useState('desc');
+  const [page, setPage] = useState(1);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
   const dateInputRef = useRef(null);
@@ -129,7 +149,7 @@ export default function Report({ onToggleSidebar }) {
           setAllRows(cleaned);
         }
       } catch (err) {
-        console.error('Error loading E-Log data:', err);
+        console.error('Error loading report data:', err);
         if (!cancelled) setError(err);
       } finally {
         if (!cancelled) setLoading(false);
@@ -148,10 +168,28 @@ export default function Report({ onToggleSidebar }) {
     onChange: (_, dateStr) => setDateVal(dateStr),
   });
 
+  const priorities = useMemo(
+    () =>
+      [...new Set(allRows.map((row) => String(row.Priority || '').trim()).filter(Boolean))]
+        .sort((left, right) => left.localeCompare(right, undefined, { numeric: true })),
+    [allRows]
+  );
+  const barangays = useMemo(
+    () =>
+      [...new Set(allRows.map((row) => String(row.Barangay || '').trim()).filter(Boolean))]
+        .sort((left, right) => left.localeCompare(right, undefined, { sensitivity: 'base' })),
+    [allRows]
+  );
+
   const filtered = useMemo(() => {
     const lowerTime = timeInput.toLowerCase().trim();
     const lowerSearch = searchInput.toLowerCase().trim();
-    const isFiltered = dateVal !== '' || lowerTime !== '' || lowerSearch !== '';
+    const isFiltered =
+      dateVal !== '' ||
+      lowerTime !== '' ||
+      lowerSearch !== '' ||
+      priorityFilter !== 'All' ||
+      barangayFilter !== 'All';
 
     const result = allRows.filter((row) => {
       let matches = true;
@@ -188,6 +226,14 @@ export default function Report({ onToggleSidebar }) {
         if (!rowTime.includes(lowerTime)) matches = false;
       }
 
+      if (matches && priorityFilter !== 'All') {
+        if (String(row.Priority || '').trim() !== priorityFilter) matches = false;
+      }
+
+      if (matches && barangayFilter !== 'All') {
+        if (String(row.Barangay || '').trim() !== barangayFilter) matches = false;
+      }
+
       if (matches && lowerSearch) {
         const blob = Object.values(row).join(' ').toLowerCase();
         if (!blob.includes(lowerSearch)) matches = false;
@@ -206,8 +252,44 @@ export default function Report({ onToggleSidebar }) {
       return direction * compareIncidentValues(left[sortBy], right[sortBy], sortBy);
     });
 
-    return { rows: isFiltered ? result : result.slice(0, 10), isFiltered, total: result.length };
-  }, [allRows, dateVal, timeInput, searchInput, sortBy, sortDirection]);
+    return { rows: result, isFiltered, total: result.length };
+  }, [
+    allRows,
+    dateVal,
+    timeInput,
+    searchInput,
+    priorityFilter,
+    barangayFilter,
+    sortBy,
+    sortDirection,
+  ]);
+
+  const pageSize = 10;
+  const pageCount = Math.max(1, Math.ceil(filtered.rows.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const pageRows = filtered.rows.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
+  const firstRecord = filtered.rows.length ? (currentPage - 1) * pageSize + 1 : 0;
+  const lastRecord = Math.min(currentPage * pageSize, filtered.rows.length);
+  const firstPageButton = Math.max(1, Math.min(currentPage - 1, pageCount - 2));
+  const pageButtons = Array.from(
+    { length: Math.min(pageCount, 3) },
+    (_, index) => firstPageButton + index
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [
+    dateVal,
+    timeInput,
+    searchInput,
+    priorityFilter,
+    barangayFilter,
+    sortBy,
+    sortDirection,
+  ]);
 
   const printEnabled = dateVal !== '' && filtered.rows.length > 0;
 
@@ -218,6 +300,9 @@ export default function Report({ onToggleSidebar }) {
     setDateVal('');
     setTimeInput('');
     setSearchInput('');
+    setPriorityFilter('All');
+    setBarangayFilter('All');
+    setPage(1);
   }
 
   function changeSort(column) {
@@ -239,6 +324,23 @@ export default function Report({ onToggleSidebar }) {
       return;
     }
     setShowPersonnelModal(true);
+  }
+
+  function downloadCsv() {
+    if (!headers.length || filtered.rows.length === 0) return;
+    const csv = [
+      headers.map(csvCell).join(','),
+      ...filtered.rows.map((row) => headers.map((header) => csvCell(row[header])).join(',')),
+    ].join('\r\n');
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `incident-records-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   function buildPrintHtml() {
@@ -343,7 +445,7 @@ export default function Report({ onToggleSidebar }) {
   }
 
   return (
-    <div className="container">
+    <div className="container reports-page">
       {/* Scoped Popup Modal Styles so the Print Dialog always renders as a clean centered overlay */}
       <style>{`
         .elog-modal-backdrop {
@@ -544,110 +646,160 @@ export default function Report({ onToggleSidebar }) {
         }
       `}</style>
 
-      <PageHeader title="E-Log Reports" onToggleSidebar={onToggleSidebar} />
-      <p style={{ color: '#64748b', margin: '0 0 25px 0', fontSize: '0.95rem' }}>
-        Review, filter, and batch print incident logs.
-      </p>
+      <PageHeader
+        title="Reports"
+        subtitle={
+          loading
+            ? 'Loading incident records…'
+            : error
+              ? 'Incident records unavailable'
+              : `${allRows.length.toLocaleString()} incident records`
+        }
+        onToggleSidebar={onToggleSidebar}
+      >
+        <button
+          id="btn-print-batch"
+          className="reports-action reports-action-primary"
+          type="button"
+          onClick={startPrint}
+          disabled={!printEnabled}
+          title={printEnabled ? 'Prepare the filtered records for printing' : 'Select a date range to print'}
+        >
+          <i className="fa-solid fa-print" aria-hidden="true" />
+          Print Report
+        </button>
+        <button
+          className="reports-action reports-action-secondary"
+          type="button"
+          onClick={downloadCsv}
+          disabled={loading || filtered.rows.length === 0}
+        >
+          <i className="fa-solid fa-download" aria-hidden="true" />
+          Download CSV
+        </button>
+        <button
+          className="reports-theme-button"
+          type="button"
+          onClick={onToggleTheme}
+          aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+          title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+        >
+          <i
+            className={`fa-solid ${darkMode ? 'fa-sun' : 'fa-moon'}`}
+            aria-hidden="true"
+          />
+        </button>
+      </PageHeader>
 
       {error && (
-        <div className="panel" style={{ color: '#dc3545' }}>
+        <div className="reports-error" role="alert">
           Failed to load incident data: {error.message}
         </div>
       )}
 
-      <div className="panel">
-        <div className="filter-panel">
-          <div className="filter-group">
+      <section className="reports-filter-card" aria-label="Filter incident records">
+        <div className="reports-filter-grid">
+          <div className="reports-filter-field">
             <label htmlFor="filter-date">Date Range</label>
             <input
               type="text"
               id="filter-date"
-              className="form-control"
+              className="reports-control"
               placeholder="Select date range"
               ref={dateInputRef}
-              style={{ backgroundColor: '#ffffff', cursor: 'pointer' }}
+              aria-label="Filter by date range"
             />
           </div>
-          <div className="filter-group">
+          <div className="reports-filter-field">
             <label htmlFor="filter-time">Time</label>
             <input
               type="text"
               id="filter-time"
-              className="form-control"
+              className="reports-control"
               placeholder="Search time..."
               value={timeInput}
               onChange={(e) => setTimeInput(e.target.value)}
             />
           </div>
-          <div className="filter-group">
+          <div className="reports-filter-field reports-search-field">
             <label htmlFor="filter-search">Keyword Search</label>
-            <input
-              type="text"
-              id="filter-search"
-              className="form-control"
-              placeholder="Search incidents, locations..."
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-            />
+            <div className="reports-search-control">
+              <i className="fa-solid fa-magnifying-glass" aria-hidden="true" />
+              <input
+                type="search"
+                id="filter-search"
+                className="reports-control"
+                placeholder="Incident ID, caller, responder..."
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+              />
+            </div>
           </div>
-          <div className="filter-actions">
+          <div className="reports-filter-field">
+            <label htmlFor="filter-priority">Priority</label>
+            <select
+              id="filter-priority"
+              className="reports-control"
+              value={priorityFilter}
+              onChange={(e) => setPriorityFilter(e.target.value)}
+            >
+              <option value="All">All priorities</option>
+              {priorities.map((priority) => (
+                <option key={priority} value={priority}>
+                  {priority}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="reports-filter-field">
+            <label htmlFor="filter-barangay">Barangay</label>
+            <select
+              id="filter-barangay"
+              className="reports-control"
+              value={barangayFilter}
+              onChange={(e) => setBarangayFilter(e.target.value)}
+            >
+              <option value="All">All barangays</option>
+              {barangays.map((barangay) => (
+                <option key={barangay} value={barangay}>
+                  {barangay}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="reports-filter-actions">
             <button
               id="btn-clear"
-              className="btn btn-secondary"
+              className="reports-action reports-action-secondary"
+              type="button"
               onClick={clearAll}
-              style={{ height: 42 }}
             >
               Clear Filters
             </button>
-            <button
-              id="btn-print-batch"
-              className="btn btn-primary"
-              onClick={startPrint}
-              disabled={!printEnabled}
-              style={{
-                height: 42,
-                opacity: printEnabled ? 1 : 0.5,
-                cursor: printEnabled ? 'pointer' : 'not-allowed',
-                transition: 'all 0.2s ease',
-              }}
-            >
-              <i className="fa-solid fa-print" /> Print Report
-            </button>
           </div>
         </div>
-      </div>
+      </section>
 
-      <div className="panel panel-no-margin">
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: 15,
-          }}
-        >
-          <h3>Incident Records</h3>
-          <div
-            id="record-count"
-            style={{ color: '#64748b', fontSize: '0.85rem', fontWeight: 500 }}
-          >
+      <section className="reports-table-card" aria-label="Incident records">
+        <div className="reports-table-heading">
+          <div>
+            <h3>Incident records</h3>
+            <p>Searchable log of calls and response activity</p>
+          </div>
+          <div id="record-count" className="reports-record-count" aria-live="polite">
             {loading
-              ? 'Loading incident records…'
+              ? 'Loading records…'
               : error
-                ? 'Incident records unavailable'
-                : allRows.length === 0
-                  ? 'No incident records'
-              : filtered.isFiltered
-                ? `Showing ${filtered.rows.length} matching record(s)`
-                : `Showing 10 latest of ${allRows.length} total record(s)`}
+                ? 'Records unavailable'
+                : `${filtered.rows.length.toLocaleString()} ${filtered.isFiltered ? 'matching ' : ''}records`}
           </div>
         </div>
 
         {loading ? (
           <SkeletonTable rows={8} columns={6} label="Loading incident records" />
         ) : (
-        <div style={{ overflowX: 'auto' }}>
-          <table className="report-table">
+        <div className="reports-table-scroll" role="region" aria-label="Scrollable incident records table" tabIndex={0}>
+          <table className="report-table reports-data-table">
             <thead>
               <tr>
                 {headers.map((h) => (
@@ -660,35 +812,18 @@ export default function Report({ onToggleSidebar }) {
                           : 'descending'
                         : 'none'
                     }
-                    style={{
-                      whiteSpace: 'nowrap',
-                      padding: '12px 15px',
-                      backgroundColor: '#f1f5f9',
-                      color: '#475569',
-                      borderBottom: '2px solid #cbd5e1',
-                      textAlign: 'left',
-                    }}
                   >
                     <button
                       type="button"
                       onClick={() => changeSort(h)}
-                      style={{
-                        border: 0,
-                        padding: 0,
-                        background: 'transparent',
-                        color: 'inherit',
-                        font: 'inherit',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        whiteSpace: 'nowrap',
-                      }}
+                      className="reports-sort-button"
+                      aria-label={`Sort by ${h}${sortBy === h ? `, currently ${sortDirection === 'asc' ? 'ascending' : 'descending'}` : ''}`}
                     >
                       {h}
                       {sortBy === h && (
                         <i
                           className={`fa-solid fa-arrow-${sortDirection === 'asc' ? 'up' : 'down'}`}
                           aria-hidden="true"
-                          style={{ marginLeft: 6 }}
                         />
                       )}
                     </button>
@@ -699,27 +834,22 @@ export default function Report({ onToggleSidebar }) {
             <tbody>
               {filtered.rows.length === 0 ? (
                 <tr>
-                  <td
-                    colSpan={headers.length || 1}
-                    style={{ textAlign: 'center', padding: 20, color: '#94a3b8' }}
-                  >
-                    No records match your filters.
+                  <td colSpan={headers.length || 1} className="reports-empty">
+                    {error ? 'Incident records could not be loaded.' : 'No records match your filters.'}
                   </td>
                 </tr>
               ) : (
-                filtered.rows.map((row, i) => (
-                  <tr key={i} style={{ transition: 'background-color 0.2s' }}>
+                pageRows.map((row, i) => (
+                  <tr key={`${row['Incident ID'] || 'record'}-${i}`}>
                     {headers.map((h) => (
-                      <td
-                        key={h}
-                        style={{
-                          whiteSpace: 'nowrap',
-                          padding: '10px 15px',
-                          borderBottom: '1px solid #e2e8f0',
-                          color: '#334155',
-                        }}
-                      >
-                        {row[h] || '-'}
+                      <td key={h} className={h === 'Incident ID' ? 'reports-id-cell' : ''}>
+                        {h === 'Priority' ? (
+                          <span className={`reports-priority ${priorityClass(row[h])}`}>
+                            {row[h] || '—'}
+                          </span>
+                        ) : (
+                          row[h] || '—'
+                        )}
                       </td>
                     ))}
                   </tr>
@@ -729,7 +859,46 @@ export default function Report({ onToggleSidebar }) {
           </table>
         </div>
         )}
-      </div>
+        <footer className="reports-pagination">
+          <p>
+            Showing <strong>{firstRecord.toLocaleString()}–{lastRecord.toLocaleString()}</strong> of{' '}
+            <strong>{filtered.rows.length.toLocaleString()}</strong>
+          </p>
+          <nav aria-label="Report table pages">
+            <button
+              type="button"
+              className="reports-page-button"
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              disabled={page <= 1 || loading}
+              aria-label="Previous page"
+            >
+              <i className="fa-solid fa-chevron-left" aria-hidden="true" />
+            </button>
+            {pageButtons.map((pageNumber) => (
+              <button
+                key={pageNumber}
+                type="button"
+                className={`reports-page-button ${currentPage === pageNumber ? 'is-active' : ''}`}
+                onClick={() => setPage(pageNumber)}
+                aria-current={currentPage === pageNumber ? 'page' : undefined}
+                aria-label={`Page ${pageNumber}`}
+                disabled={loading || filtered.rows.length === 0}
+              >
+                {pageNumber}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="reports-page-button"
+              onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
+              disabled={page >= pageCount || loading}
+              aria-label="Next page"
+            >
+              <i className="fa-solid fa-chevron-right" aria-hidden="true" />
+            </button>
+          </nav>
+        </footer>
+      </section>
 
       <PersonnelModal
         open={showPersonnelModal}
@@ -801,7 +970,7 @@ function PersonnelModal({
         <div className="elog-modal-header">
           <div className="elog-modal-title-group">
             <h3>
-              <i className="fa-solid fa-print" style={{ color: '#2563eb' }} />
+              <i className="fa-solid fa-print" style={{ color: '#b51c1d' }} />
               Confirm Print Layout
             </h3>
             <p>

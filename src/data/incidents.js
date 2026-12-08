@@ -164,9 +164,8 @@ export async function fetchIncidentRows() {
   const missingColumns = INCIDENT_COLUMNS.filter((column) => !headers.includes(column));
 
   if (missingColumns.length > 0) {
-    console.warn(
-      `Incident spreadsheet is missing ${missingColumns.length} expected column(s):`,
-      missingColumns
+    throw new Error(
+      `Incident spreadsheet schema is incomplete. Missing columns: ${missingColumns.join(', ')}`
     );
   }
 
