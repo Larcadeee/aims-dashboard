@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import PageHeader from '../components/PageHeader.jsx';
+import ReportPdfModal from '../components/ReportPdfModal.jsx';
 import { SkeletonTable } from '../components/Skeletons.jsx';
 import { fetchIncidentRows, INCIDENT_COLUMNS } from '../data/incidents.js';
 import { useFlatpickr } from '../utils/hooks.js';
 import { parseIncidentDate } from '../utils/time.js';
 
-// Default personnel: same names as the original print template, but
-// these will be edited in a modal right before printing.
+// Default personnel: same names as the original logbook template, but
+// these will be edited in a modal right before generating the PDF.
 const DEFAULT_INCOMING = [
   { name: 'JERRY MIAH P. BAGUTSAY', role: 'DMS-ETC' },
   { name: 'ARJHON AMADO', role: 'DMS-ETC' },
@@ -22,15 +23,6 @@ const DEFAULT_OUTGOING = [
   { name: 'KATHLYN KLEENE R. GENERALO, RCRM', role: 'EWS-EWDA' },
   { name: 'JOVENICE JC V. ALQUIZAR, RN', role: 'EWS-EWDA' },
 ];
-
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 function csvCell(value) {
   const text = String(value ?? '');
@@ -83,21 +75,7 @@ function compareIncidentValues(left, right, column) {
   return leftText.localeCompare(rightText, undefined, { numeric: true, sensitivity: 'base' });
 }
 
-const PRINT_COLUMNS = [
-  'Date',
-  'Notification Time',
-  'Type of Incident',
-  'Nature of Call',
-  'Resource Unit',
-  'Location',
-  'Dispatch Time',
-  'Run Time',
-  'Scene Time',
-  'Enroute To Facility',
-  'Arrival to Facility',
-];
-
-// Incident records can be searched, filtered, and batch printed.
+// Incident records can be searched, filtered, and exported.
 export default function Report({
   onToggleSidebar,
   darkMode = false,
@@ -117,9 +95,8 @@ export default function Report({
   const [loading, setLoading] = useState(true);
   const dateInputRef = useRef(null);
 
-  // Personnel used by the print layout. The modal edits these right
-  // before printing; the rest of the page leaves them alone.
-  const [showPersonnelModal, setShowPersonnelModal] = useState(false);
+  // Personnel used by the PDF logbook generator.
+  const [showPdfModal, setShowPdfModal] = useState(false);
   const [incoming, setIncoming] = useState(DEFAULT_INCOMING);
   const [outgoing, setOutgoing] = useState(DEFAULT_OUTGOING);
   const [shiftLabel, setShiftLabel] = useState('PM SHIFT');
@@ -291,7 +268,19 @@ export default function Report({
     sortDirection,
   ]);
 
-  const printEnabled = dateVal !== '' && filtered.rows.length > 0;
+  // Print Report (PDF generation) requires a complete, valid date range:
+  // both a start date and an end date, with start not later than end.
+  const validDateRange = (() => {
+    if (!dateVal || !dateVal.includes(' to ')) return false;
+    const [startStr, endStr] = dateVal.split(' to ').map((part) => part.trim());
+    if (!startStr || !endStr) return false;
+    const start = parseIncidentDate(startStr);
+    const end = parseIncidentDate(endStr);
+    if (!start || !end) return false;
+    const startDay = new Date(start.getFullYear(), start.getMonth(), start.getDate()).getTime();
+    const endDay = new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime();
+    return startDay <= endDay;
+  })();
 
   function clearAll() {
     if (dateInputRef.current && dateInputRef.current._flatpickr) {
@@ -314,18 +303,6 @@ export default function Report({
     }
   }
 
-  function startPrint() {
-    if (!dateVal) {
-      alert('Please select a date range first!');
-      return;
-    }
-    if (filtered.rows.length === 0) {
-      alert('There are no records for this date to print!');
-      return;
-    }
-    setShowPersonnelModal(true);
-  }
-
   function downloadCsv() {
     if (!headers.length || filtered.rows.length === 0) return;
     const csv = [
@@ -343,110 +320,9 @@ export default function Report({
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  function buildPrintHtml() {
-    const getVal = (row, key) => {
-      const value = row[key];
-      return value !== null && value !== undefined && String(value).trim()
-        ? escapeHtml(value)
-        : '';
-    };
-
-    const tableRowsHtml = filtered.rows
-      .map(
-        (row) =>
-          `<tr>${PRINT_COLUMNS.map((c) => `<td>${getVal(row, c)}</td>`).join('')}</tr>`
-      )
-      .join('');
-
-    const sigBlock = (title, people) => `
-      <div class="sig-block">
-        <div class="sig-title">${title}</div>
-        <div class="sig-grid">
-          ${people
-            .filter((p) => p.name && p.name.trim() !== '')
-            .map(
-              (p) => `<div class="sig-person">
-                <div class="sig-name">${escapeHtml(p.name)}</div>
-                <div class="sig-role">${escapeHtml(p.role || '')}</div>
-              </div>`
-            )
-            .join('')}
-        </div>
-      </div>`;
-
-    return `<!DOCTYPE html>
-<html><head><title>OPERATIONS CENTER ELECTRONIC LOGBOOK</title>
-<meta charset="utf-8" />
-<style>
-  @page { size: landscape; margin: 0.4in; }
-  body { font-family: Arial, Helvetica, sans-serif; font-size: 8px; color: #000; margin: 0; }
-  .header-container { text-align: center; margin-bottom: 15px; line-height: 1.3; font-size: 10px; }
-  .header-container p { margin: 2px 0; }
-  .doc-title { font-size: 14px; font-weight: bold; margin-top: 5px; letter-spacing: .5px; }
-  .shift-info { font-weight: bold; margin-bottom: 10px; font-size: 9px; }
-  .shift-info table { margin-bottom: 0; width: auto; border: none; }
-  .shift-info td { border: none; padding: 2px 10px 2px 0; font-size: 10px; vertical-align: top; }
-  table.data { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
-  table.data th, table.data td { border: 1px solid #c0c0c0; padding: 5px 4px; text-align: left; vertical-align: top; }
-  table.data th { background-color: #f2f2f2; font-size: 7px; font-weight: bold; color: #666; text-transform: uppercase; }
-  .turnover-banner { background-color: #f0f4f8; font-weight: bold; padding: 8px; font-size: 9px; margin-bottom: 20px; border-top: 1px solid #c0c0c0; border-bottom: 1px solid #c0c0c0; }
-  .signatures-container { display: flex; justify-content: space-between; margin-top: 10px; padding: 0 10px; gap: 24px; }
-  .sig-block { width: 48%; }
-  .sig-title { font-weight: bold; font-size: 10px; margin-bottom: 18px; text-transform: uppercase; letter-spacing: .5px; }
-  .sig-grid { display: flex; flex-wrap: wrap; gap: 18px 24px; }
-  .sig-person { width: 200px; }
-  .sig-name { font-weight: bold; font-size: 9px; text-decoration: underline; text-underline-offset: 3px; margin-bottom: 4px; }
-  .sig-role { font-size: 8px; color: #555; }
-  .footer-code { text-align: right; font-size: 7px; margin-top: 30px; color: #666; }
-</style></head><body>
-<div class="header-container">
-  <p>Republic of the Philippines</p>
-  <p style="font-weight: bold; color: #0033cc;">CITY GOVERNMENT OF BUTUAN</p>
-  <p>City Disaster Risk Reduction and Management Department</p>
-  <p>City Hall Bldg., J.P. Rosales Ave., Doongan, Butuan City</p>
-  <div class="doc-title">OPERATIONS CENTER ELECTRONIC LOGBOOK</div>
-</div>
-<div class="shift-info">
-  <table>
-    <tr><td>DATE:</td><td>${escapeHtml(dateVal.toUpperCase())} (${escapeHtml(shiftLabel)})</td></tr>
-    <tr><td>TIME:</td><td>${escapeHtml(assumedText)}</td></tr>
-  </table>
-</div>
-<table class="data">
-  <thead>
-    <tr>${PRINT_COLUMNS.map((column) => `<th>${escapeHtml(column)}</th>`).join('')}</tr>
-  </thead>
-  <tbody>${tableRowsHtml}</tbody>
-</table>
-<div class="turnover-banner">${escapeHtml(turnoverText)}</div>
-<div class="signatures-container">
-  ${sigBlock('INCOMING PERSONNEL', incoming)}
-  ${sigBlock('OUTGOING PERSONNEL', outgoing)}
-</div>
-<div class="footer-code">CDRRMD.HMD.F.033.REV00</div>
-</body></html>`;
-  }
-
-  function confirmPrint() {
-    setShowPersonnelModal(false);
-    const printHTML = buildPrintHtml();
-    const printWindow = window.open('', '_blank', 'width=1200,height=900');
-    if (!printWindow) {
-      alert('Your browser blocked the print window! Please allow pop-ups for this site to print.');
-      return;
-    }
-    printWindow.document.write(printHTML);
-    printWindow.document.close();
-    printWindow.focus();
-    setTimeout(() => {
-      printWindow.print();
-      printWindow.close();
-    }, 500);
-  }
-
   return (
     <div className="container reports-page">
-      {/* Scoped Popup Modal Styles so the Print Dialog always renders as a clean centered overlay */}
+      {/* Scoped Popup Modal Styles so the PDF modal always renders as a clean centered overlay */}
       <style>{`
         .elog-modal-backdrop {
           position: fixed;
@@ -658,14 +534,20 @@ export default function Report({
         onToggleSidebar={onToggleSidebar}
       >
         <button
-          id="btn-print-batch"
+          id="btn-print-report"
           className="reports-action reports-action-primary"
           type="button"
-          onClick={startPrint}
-          disabled={!printEnabled}
-          title={printEnabled ? 'Prepare the filtered records for printing' : 'Select a date range to print'}
+          onClick={() => {
+            if (validDateRange) setShowPdfModal(true);
+          }}
+          disabled={!validDateRange}
+          title={
+            validDateRange
+              ? 'Configure, preview, and download the Electronic Logbook PDF'
+              : 'Select a valid date range to enable Print Report'
+          }
         >
-          <i className="fa-solid fa-print" aria-hidden="true" />
+          <i className="fa-solid fa-file-pdf" aria-hidden="true" />
           Print Report
         </button>
         <button
@@ -900,11 +782,10 @@ export default function Report({
         </footer>
       </section>
 
-      <PersonnelModal
-        open={showPersonnelModal}
-        onCancel={() => setShowPersonnelModal(false)}
-        onConfirm={confirmPrint}
-        recordCount={filtered.rows.length}
+      <ReportPdfModal
+        open={showPdfModal}
+        onClose={() => setShowPdfModal(false)}
+        rows={filtered.rows}
         dateVal={dateVal}
         incoming={incoming}
         setIncoming={setIncoming}
@@ -917,182 +798,6 @@ export default function Report({
         turnoverText={turnoverText}
         setTurnoverText={setTurnoverText}
       />
-    </div>
-  );
-}
-
-// Centered Popup Modal for confirming shift & personnel details before printing.
-function PersonnelModal({
-  open,
-  onCancel,
-  onConfirm,
-  recordCount,
-  dateVal,
-  incoming,
-  setIncoming,
-  outgoing,
-  setOutgoing,
-  shiftLabel,
-  setShiftLabel,
-  assumedText,
-  setAssumedText,
-  turnoverText,
-  setTurnoverText,
-}) {
-  useEffect(() => {
-    if (!open) return undefined;
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') onCancel();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, onCancel]);
-
-  if (!open) return null;
-
-  const updatePerson = (list, setList, idx, patch) => {
-    setList(list.map((p, i) => (i === idx ? { ...p, ...patch } : p)));
-  };
-  const addPerson = (list, setList) => setList([...list, { name: '', role: '' }]);
-  const removePerson = (list, setList, idx) =>
-    setList(list.filter((_, i) => i !== idx));
-
-  return (
-    <div
-      className="elog-modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onCancel();
-      }}
-    >
-      <div className="elog-modal-card">
-        <div className="elog-modal-header">
-          <div className="elog-modal-title-group">
-            <h3>
-              <i className="fa-solid fa-print" style={{ color: '#b51c1d' }} />
-              Confirm Print Layout
-            </h3>
-            <p>
-              Edit the personnel and shift information before printing. The report
-              will be rendered in <b>landscape</b> orientation.
-            </p>
-          </div>
-          <button
-            className="elog-modal-close"
-            type="button"
-            onClick={onCancel}
-            aria-label="Close modal"
-          >
-            <i className="fa-solid fa-xmark" />
-          </button>
-        </div>
-
-        <div className="elog-modal-body">
-          <div className="elog-shift-grid">
-            <div className="elog-field">
-              <label>Shift Label</label>
-              <input
-                className="form-control"
-                value={shiftLabel}
-                onChange={(e) => setShiftLabel(e.target.value)}
-                placeholder="e.g. PM SHIFT"
-              />
-            </div>
-            <div className="elog-field">
-              <label>Assumed Duties Text</label>
-              <input
-                className="form-control"
-                value={assumedText}
-                onChange={(e) => setAssumedText(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="elog-field">
-            <label>Turn-over Banner Text</label>
-            <input
-              className="form-control"
-              value={turnoverText}
-              onChange={(e) => setTurnoverText(e.target.value)}
-            />
-          </div>
-
-          <div className="elog-personnel-columns">
-            <PersonBlock
-              title="Incoming Personnel"
-              people={incoming}
-              onAdd={() => addPerson(incoming, setIncoming)}
-              onRemove={(i) => removePerson(incoming, setIncoming, i)}
-              onChange={(i, patch) => updatePerson(incoming, setIncoming, i, patch)}
-            />
-            <PersonBlock
-              title="Outgoing Personnel"
-              people={outgoing}
-              onAdd={() => addPerson(outgoing, setOutgoing)}
-              onRemove={(i) => removePerson(outgoing, setOutgoing, i)}
-              onChange={(i, patch) => updatePerson(outgoing, setOutgoing, i, patch)}
-            />
-          </div>
-        </div>
-
-        <div className="elog-modal-footer">
-          <span style={{ fontSize: '0.82rem', color: '#64748b', fontWeight: 500 }}>
-            Ready to print <b>{recordCount}</b> record(s) for <b>{dateVal}</b>
-          </span>
-          <div className="elog-modal-footer-actions">
-            <button className="btn btn-secondary" type="button" onClick={onCancel}>
-              Cancel
-            </button>
-            <button className="btn btn-primary" type="button" onClick={onConfirm}>
-              <i className="fa-solid fa-print" /> Print Now
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function PersonBlock({ title, people, onAdd, onRemove, onChange }) {
-  return (
-    <div className="elog-person-block">
-      <div className="elog-person-block-header">
-        <h4>{title}</h4>
-        <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>
-          {people.length} listed
-        </span>
-      </div>
-
-      {people.map((p, i) => (
-        <div key={i} className="elog-person-row">
-          <input
-            className="form-control"
-            placeholder="Full Name"
-            value={p.name}
-            onChange={(e) => onChange(i, { name: e.target.value })}
-          />
-          <input
-            className="form-control"
-            placeholder="Role / Designation"
-            value={p.role}
-            onChange={(e) => onChange(i, { role: e.target.value })}
-          />
-          <button
-            type="button"
-            className="elog-btn-trash"
-            onClick={() => onRemove(i)}
-            aria-label="Remove person"
-            title="Remove person"
-          >
-            <i className="fa-solid fa-trash-can" />
-          </button>
-        </div>
-      ))}
-
-      <button type="button" className="elog-btn-add" onClick={onAdd}>
-        <i className="fa-solid fa-plus" /> Add Personnel
-      </button>
     </div>
   );
 }
