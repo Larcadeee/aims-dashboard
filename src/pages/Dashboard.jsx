@@ -10,52 +10,56 @@ import {
   renderTypeChart,
 } from '../utils/chart.js';
 import { useFlatpickr } from '../utils/hooks.js';
+import TimeMetricsPanel from '../components/TimeMetricsPanel.jsx';
 
 const GEOJSON_URL = `${import.meta.env.BASE_URL}data/Boundary.json`;
 
-const AVERAGE_TIME_COLUMNS = [
+const PRIMARY_TIME_COLUMNS = [
   {
     label: 'Avg Dispatch Time',
     start: 'Notification Time',
     end: 'Dispatch Time',
   },
   {
-    label: 'Avg Run Time',
+    label: 'Avg Arrival at Base Time',
+    start: 'Proceeding Back to Base',
+    end: 'Arrival to Base',
+  },
+];
+
+const SUPPLEMENTARY_TIME_COLUMNS = [
+  {
+    label: 'Average Run Time',
     start: 'Dispatch Time',
     end: 'Run Time',
   },
   {
-    label: 'Avg Response Mobilization Time',
-    start: 'Dispatch Time',
-    end: 'Scene Time',
-  },
-  {
-    label: 'Avg Response Time',
+    label: 'Average Response Time',
     start: 'Notification Time',
     end: 'Scene Time',
   },
   {
-    label: 'Avg Scene Time',
+    label: 'Average Response Mobilization Time',
+    start: 'Dispatch Time',
+    end: 'Scene Time',
+  },
+  {
+    label: 'Average Scene Time',
     start: 'Scene Time',
     end: 'Enroute To Facility',
   },
   {
-    label: 'Avg Transport Time',
+    label: 'Average Transport Time',
     start: 'Enroute To Facility',
     end: 'Arrival to Facility',
   },
   {
-    label: 'Avg Endorsement Time',
+    label: 'Average Endorsement Time',
     start: 'Arrival to Facility',
     end: 'Time of Endorsement',
   },
   {
-    label: 'Avg Arrival at Base Time',
-    start: 'Enroute To Facility',
-    end: 'Arrival to Base',
-  },
-  {
-    label: 'Avg Turnaround Time',
+    label: 'Average Turnaround Time',
     start: 'Notification Time',
     end: 'Arrival to Base',
   },
@@ -109,6 +113,7 @@ export default function Dashboard({ darkMode, onToggleTheme }) {
   const [selectedTeams, setSelectedTeams] = useState([]);
   const [selectedIncidentTypes, setSelectedIncidentTypes] = useState([]);
   const [dateVal, setDateVal] = useState('');
+  const [timePanelOpen, setTimePanelOpen] = useState(true);
 
   // Refs for the imperative widgets
   const teamSelectRef = useRef(null);
@@ -266,8 +271,17 @@ export default function Dashboard({ darkMode, onToggleTheme }) {
   );
 
   // Compute average durations from the operational event timestamps.
-  const averageTimesList = useMemo(() => {
-    return AVERAGE_TIME_COLUMNS.map((item) => ({
+  const primaryTimesList = useMemo(() => {
+    return PRIMARY_TIME_COLUMNS.map((item) => ({
+      ...item,
+      value: loading
+        ? '…'
+        : getAverageElapsedTime(avgTimesFiltered, item.start, item.end),
+    }));
+  }, [avgTimesFiltered, loading]);
+
+  const supplementaryTimesList = useMemo(() => {
+    return SUPPLEMENTARY_TIME_COLUMNS.map((item) => ({
       ...item,
       value: loading
         ? '…'
@@ -291,10 +305,10 @@ export default function Dashboard({ darkMode, onToggleTheme }) {
     renderTypeChart('typeChartDiv', filtered, darkMode ? 'dark' : 'light');
   }, [filtered, loading, darkMode]);
 
-  const avgDispatchTime = averageTimesList.find(
+  const avgDispatchTime = primaryTimesList.find(
     (item) => item.label === 'Avg Dispatch Time'
   )?.value;
-  const avgArrivalAtBaseTime = averageTimesList.find(
+  const avgArrivalAtBaseTime = primaryTimesList.find(
     (item) => item.label === 'Avg Arrival at Base Time'
   )?.value;
 
@@ -420,6 +434,13 @@ export default function Dashboard({ darkMode, onToggleTheme }) {
             />
           </section>
         </div>
+
+        <TimeMetricsPanel
+          metrics={supplementaryTimesList}
+          loading={loading}
+          isOpen={timePanelOpen}
+          onToggle={() => setTimePanelOpen((open) => !open)}
+        />
 
         <section className="live-analytics-row" aria-label="Incident analytics">
           <article className="live-analytics-card app-card" data-section="donuts">
