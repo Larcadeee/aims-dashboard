@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Ship } from 'lucide-react';
 
 import { SkeletonNotice } from '../components/Skeletons.jsx';
 import { normalizeBarangayName } from '../utils/chart.js';
@@ -393,7 +394,7 @@ export default function Resource({
                       style={{ color: unit.availability.color }}
                       aria-hidden="true"
                     >
-                      <i className={resourceIcon(unit.name).className} />
+                      <ResourceIconGlyph name={unit.name} size={14} />
                     </span>
                     <span className="resource-row-name">{unit.name}</span>
                     <span className="resource-row-status">
@@ -530,7 +531,19 @@ function resourceIcon(name) {
   if (/bus/.test(value)) {
     return { className: 'fa-solid fa-bus', type: 'Bus' };
   }
+  if (/\bhotel\s*[123]\b|\bindia\b/.test(value)) {
+    return { className: '', type: 'Boat', LucideIcon: Ship };
+  }
   return { className: 'fa-solid fa-truck', type: 'Not specified' };
+}
+
+function ResourceIconGlyph({ name, size = 16 }) {
+  const icon = resourceIcon(name);
+  if (icon.LucideIcon) {
+    const LucideGlyph = icon.LucideIcon;
+    return <LucideGlyph size={size} strokeWidth={2} aria-hidden="true" />;
+  }
+  return <i className={icon.className} aria-hidden="true" />;
 }
 
 function fuelPercent(value) {
@@ -839,7 +852,6 @@ function ResourceMap({ units, selectedKey, onSelect, darkMode, detailRef }) {
       />
       <div ref={markerLayerRef} className="resource-marker-layer" aria-label="Resource markers">
         {units.map((unit) => {
-          const icon = resourceIcon(unit.name);
           return (
             <button
               key={unit.key}
@@ -854,7 +866,7 @@ function ResourceMap({ units, selectedKey, onSelect, darkMode, detailRef }) {
               aria-label={`${unit.name}, ${unit.availability.label}, ${unit.location}`}
               title={`${unit.name} · ${unit.status} · ${unit.location}`}
             >
-              <i className={icon.className} aria-hidden="true" />
+              <ResourceIconGlyph name={unit.name} size={16} />
             </button>
           );
         })}

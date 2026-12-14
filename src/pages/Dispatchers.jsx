@@ -158,6 +158,8 @@ export default function Dispatchers({ darkMode, onToggleTheme, onToggleSidebar }
   const [error, setError] = useState(null);
   const [reduceMotion, setReduceMotion] = useState(false);
   const [unmatchedNames, setUnmatchedNames] = useState(new Set());
+  const confettiTriggeredRef = useRef(false);
+  const [confettiActive, setConfettiActive] = useState(false);
 
   useEffect(() => {
     const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -352,6 +354,14 @@ export default function Dispatchers({ darkMode, onToggleTheme, onToggleSidebar }
 
   const top3 = useMemo(() => dispatcherStats.slice(0, 3), [dispatcherStats]);
 
+  // Trigger confetti celebration once per Dispatchers tab visit once podium data is ready.
+  useEffect(() => {
+    if (!loading && !reduceMotion && top3.length > 0 && !confettiTriggeredRef.current) {
+      confettiTriggeredRef.current = true;
+      setConfettiActive(true);
+    }
+  }, [loading, reduceMotion, top3.length]);
+
   const totalDispatchers = dispatcherStats.length;
   const totalRunsAll = dispatcherStats.reduce((sum, d) => sum + d.totalRuns, 0);
   const avgRunsPerDispatcher = totalDispatchers ? Math.round(totalRunsAll / totalDispatchers) : 0;
@@ -534,113 +544,96 @@ export default function Dispatchers({ darkMode, onToggleTheme, onToggleSidebar }
 
       {/* Section 2: Top 3 Dispatcher Leaderboard (Podium) */}
       <section className="dispatchers-podium" aria-labelledby="podium-heading">
-        <h2 id="podium-heading" className="section-title">Top 3 Dispatcher Leaderboard</h2>
-        <div className="podium-container">
+        <div className="podium-section-header">
+          <h2 id="podium-heading" className="section-title">Top 3 Dispatcher Leaderboard</h2>
+          <span className="podium-section-badge">
+            <i className="fa-solid fa-trophy" aria-hidden="true" />
+            Ranked by total runs dispatched
+          </span>
+        </div>
+
+        <div className="podium-stage">
+          {confettiActive && !reduceMotion && top3.length > 0 && (
+            <PodiumConfetti onComplete={() => setConfettiActive(false)} />
+          )}
+
           {top3.length === 0 ? (
             <div className="podium-empty">
               <i className="fa-solid fa-trophy" aria-hidden="true" />
               <p>No dispatcher data available for leaderboard</p>
             </div>
           ) : (
-            <>
-              {/* Confetti Canvas for 1st Place */}
-              {!reduceMotion && top3[0] && (
-                <ConfettiCanvas key="confetti-1" position="center" />
-              )}
+            <div className="podium-container">
+              {[
+                { rank: 2, item: top3[1], label: '2nd Place', tier: 'silver' },
+                { rank: 1, item: top3[0], label: '1st Place', tier: 'gold' },
+                { rank: 3, item: top3[2], label: '3rd Place', tier: 'bronze' },
+              ].map(({ rank, item, label, tier }) => {
+                if (!item) return null;
+                const medal = getMedal(rank);
+                return (
+                  <article
+                    key={item.key}
+                    className={`podium-place place-${rank} tier-${tier}`}
+                    aria-label={`${item.name}, ${label}`}
+                  >
+                    <div className="podium-card">
+                      <div className="podium-card-top">
+                        <span className={`podium-rank-pill tier-${tier}`}>
+                          <i
+                            className={rank === 1 ? 'fa-solid fa-crown' : medal.icon}
+                            aria-hidden="true"
+                          />
+                          {label}
+                        </span>
+                      </div>
 
-              {/* 2nd Place - Left */}
-              {top3[1] && (
-                <article className="podium-place place-2" aria-label={`${top3[1].name}, 2nd place`}>
-                  <div className="podium-medal">
-                    <i className={getMedal(2).icon} style={{ color: getMedal(2).color }} aria-hidden="true" />
-                  </div>
-                  <div className="podium-avatar" style={{ backgroundColor: top3[1].designationColor }}>
-                    {top3[1].initials}
-                  </div>
-                  <div className="podium-info">
-                    <h3 className="podium-name">{top3[1].name}</h3>
-                    <span className="podium-designation" style={{ backgroundColor: top3[1].designationColor }}>
-                      <i className={top3[1].designationIcon} aria-hidden="true" />
-                      {top3[1].designation}
-                    </span>
-                  </div>
-                  <div className="podium-stats">
-                    <div className="podium-stat">
-                      <span className="podium-stat-value">{top3[1].totalRuns}</span>
-                      <span className="podium-stat-label">Total Runs</span>
-                    </div>
-                    <div className="podium-stat">
-                      <span className="podium-stat-value">{top3[1].avgHandling}</span>
-                      <span className="podium-stat-label">Avg Handling</span>
-                    </div>
-                  </div>
-                  <div className="podium-base place-2-base"></div>
-                  {!reduceMotion && <ConfettiBurst position="left" color={getMedal(2).color} />}
-                </article>
-              )}
+                      <div
+                        className={`podium-avatar ${rank === 1 ? 'large' : ''}`}
+                        style={{ backgroundColor: item.designationColor }}
+                      >
+                        {item.initials}
+                      </div>
 
-              {/* 1st Place - Center (Elevated) */}
-              {top3[0] && (
-                <article className="podium-place place-1" aria-label={`${top3[0].name}, 1st place`}>
-                  <div className="podium-medal gold">
-                    <i className={getMedal(1).icon} style={{ color: getMedal(1).color }} aria-hidden="true" />
-                  </div>
-                  <div className="podium-avatar large" style={{ backgroundColor: top3[0].designationColor }}>
-                    {top3[0].initials}
-                  </div>
-                  <div className="podium-info">
-                    <h3 className="podium-name">{top3[0].name}</h3>
-                    <span className="podium-designation" style={{ backgroundColor: top3[0].designationColor }}>
-                      <i className={top3[0].designationIcon} aria-hidden="true" />
-                      {top3[0].designation}
-                    </span>
-                  </div>
-                  <div className="podium-stats">
-                    <div className="podium-stat">
-                      <span className="podium-stat-value">{top3[0].totalRuns}</span>
-                      <span className="podium-stat-label">Total Runs</span>
-                    </div>
-                    <div className="podium-stat">
-                      <span className="podium-stat-value">{top3[0].avgHandling}</span>
-                      <span className="podium-stat-label">Avg Handling</span>
-                    </div>
-                  </div>
-                  <div className="podium-base place-1-base"></div>
-                  {!reduceMotion && <ConfettiBurst position="center" color={getMedal(1).color} />}
-                </article>
-              )}
+                      <div className="podium-info">
+                        <h3 className="podium-name">{item.name}</h3>
+                        <span
+                          className="podium-designation"
+                          style={{ backgroundColor: item.designationColor }}
+                        >
+                          <i className={item.designationIcon} aria-hidden="true" />
+                          {item.designation}
+                        </span>
+                      </div>
 
-              {/* 3rd Place - Right */}
-              {top3[2] && (
-                <article className="podium-place place-3" aria-label={`${top3[2].name}, 3rd place`}>
-                  <div className="podium-medal">
-                    <i className={getMedal(3).icon} style={{ color: getMedal(3).color }} aria-hidden="true" />
-                  </div>
-                  <div className="podium-avatar" style={{ backgroundColor: top3[2].designationColor }}>
-                    {top3[2].initials}
-                  </div>
-                  <div className="podium-info">
-                    <h3 className="podium-name">{top3[2].name}</h3>
-                    <span className="podium-designation" style={{ backgroundColor: top3[2].designationColor }}>
-                      <i className={top3[2].designationIcon} aria-hidden="true" />
-                      {top3[2].designation}
-                    </span>
-                  </div>
-                  <div className="podium-stats">
-                    <div className="podium-stat">
-                      <span className="podium-stat-value">{top3[2].totalRuns}</span>
-                      <span className="podium-stat-label">Total Runs</span>
+                      <div className="podium-stats">
+                        <div className="podium-stat">
+                          <span className="podium-stat-value">{item.totalRuns.toLocaleString()}</span>
+                          <span className="podium-stat-label">Total Runs</span>
+                        </div>
+                        <div className="podium-stat">
+                          <span className="podium-stat-value">{item.avgHandling}</span>
+                          <span className="podium-stat-label">Avg Handling</span>
+                        </div>
+                        <div className="podium-stat">
+                          <span className="podium-stat-value">{item.avgDispatch}</span>
+                          <span className="podium-stat-label">Avg Dispatch</span>
+                        </div>
+                        <div className="podium-stat">
+                          <span className="podium-stat-value">{item.barangaysCount}</span>
+                          <span className="podium-stat-label">Brgys Covered</span>
+                        </div>
+                      </div>
                     </div>
-                    <div className="podium-stat">
-                      <span className="podium-stat-value">{top3[2].avgHandling}</span>
-                      <span className="podium-stat-label">Avg Handling</span>
+
+                    <div className={`podium-pedestal place-${rank}-base`} aria-hidden="true">
+                      <span className="podium-pedestal-rank">#{rank}</span>
+                      <span className="podium-pedestal-label">{label}</span>
                     </div>
-                  </div>
-                  <div className="podium-base place-3-base"></div>
-                  {!reduceMotion && <ConfettiBurst position="right" color={getMedal(3).color} />}
-                </article>
-              )}
-            </>
+                  </article>
+                );
+              })}
+            </div>
           )}
         </div>
       </section>
@@ -784,219 +777,127 @@ export default function Dispatchers({ darkMode, onToggleTheme, onToggleSidebar }
   );
 }
 
-// Confetti Canvas Component for continuous celebration effect
-function ConfettiCanvas({ position }) {
+// One-shot confetti celebration rendered once per Dispatchers tab visit.
+function PodiumConfetti({ onComplete }) {
   const canvasRef = useRef(null);
-  const animationRef = useRef(null);
-  const particlesRef = useRef([]);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) return undefined;
 
     const ctx = canvas.getContext('2d');
     const container = canvas.parentElement;
-    if (!container) return;
+    if (!ctx || !container) return undefined;
 
-    // Set canvas size to match container
     const resize = () => {
       const rect = container.getBoundingClientRect();
-      canvas.width = rect.width;
-      canvas.height = rect.height;
+      canvas.width = Math.max(1, Math.floor(rect.width));
+      canvas.height = Math.max(1, Math.floor(rect.height));
     };
     resize();
     window.addEventListener('resize', resize);
 
-    // Create confetti particles
-    const colors = ['#fbbf24', '#f59e0b', '#ef4444', '#ec4899', '#8b5cf6', '#06b6d4', '#10b981', '#ffffff'];
-    const particleCount = 80;
+    const colors = [
+      '#fbbf24',
+      '#f59e0b',
+      '#3b82f6',
+      '#60a5fa',
+      '#10b981',
+      '#ec4899',
+      '#8b5cf6',
+      '#ef4444',
+    ];
+    const origins = [0.22, 0.5, 0.78];
+    const particles = [];
 
-    for (let i = 0; i < particleCount; i++) {
-      particlesRef.current.push({
-        x: Math.random() * canvas.width,
-        y: Math.random() * canvas.height - canvas.height,
-        size: Math.random() * 8 + 4,
-        color: colors[Math.floor(Math.random() * colors.length)],
-        speed: Math.random() * 2 + 1,
-        angle: Math.random() * Math.PI * 2,
-        rotation: Math.random() * 360,
-        rotationSpeed: (Math.random() - 0.5) * 10,
-        shape: Math.random() > 0.5 ? 'square' : 'circle',
-        opacity: Math.random() * 0.5 + 0.5,
-      });
-    }
+    origins.forEach((originX, groupIdx) => {
+      const count = groupIdx === 1 ? 48 : 30;
+      const originY = groupIdx === 1 ? 0.24 : 0.34;
+      for (let i = 0; i < count; i += 1) {
+        const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.9;
+        const speed = Math.random() * 6.5 + 3.2;
+        particles.push({
+          x: canvas.width * originX + (Math.random() - 0.5) * 28,
+          y: canvas.height * originY,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 1.5,
+          w: Math.random() * 7 + 4,
+          h: Math.random() * 5 + 3,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          rotation: Math.random() * 360,
+          rotationSpeed: (Math.random() - 0.5) * 320,
+          opacity: 1,
+          gravity: 11,
+          drag: 0.985,
+          shape: Math.random() > 0.35 ? 'rect' : 'circle',
+        });
+      }
+    });
 
-    let lastTime = 0;
+    let rafId = null;
+    let startTime = null;
+    let lastTime = null;
+
     const animate = (time) => {
-      const dt = (time - lastTime) / 1000;
+      if (startTime === null) {
+        startTime = time;
+        lastTime = time;
+      }
+      const dt = Math.min(0.05, (time - lastTime) / 1000);
       lastTime = time;
+      const elapsed = time - startTime;
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      particlesRef.current.forEach((p) => {
-        p.y += p.speed * 60 * dt;
-        p.x += Math.sin(p.angle) * 30 * dt;
+      let aliveCount = 0;
+      for (const p of particles) {
+        p.vx *= p.drag;
+        p.vy = p.vy * p.drag + p.gravity * dt;
+        p.x += p.vx * dt * 52;
+        p.y += p.vy * dt * 52;
         p.rotation += p.rotationSpeed * dt;
-        p.opacity -= dt * 0.05;
 
-        if (p.y > canvas.height + 20 || p.opacity <= 0) {
-          p.y = -20;
-          p.x = Math.random() * canvas.width;
-          p.opacity = Math.random() * 0.5 + 0.5;
-          p.speed = Math.random() * 2 + 1;
+        if (elapsed > 1800) {
+          p.opacity = Math.max(0, p.opacity - dt * 0.9);
         }
 
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate((p.rotation * Math.PI) / 180);
-        ctx.globalAlpha = p.opacity;
-        ctx.fillStyle = p.color;
-
-        if (p.shape === 'square') {
-          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
-        } else {
-          ctx.beginPath();
-          ctx.arc(0, 0, p.size / 2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        ctx.restore();
-      });
-
-      animationRef.current = requestAnimationFrame(animate);
-    };
-
-    animationRef.current = requestAnimationFrame(animate);
-
-    return () => {
-      window.removeEventListener('resize', resize);
-      if (animationRef.current) cancelAnimationFrame(animationRef.current);
-    };
-  }, [position]);
-
-  return (
-    <canvas
-      ref={canvasRef}
-      className="confetti-canvas"
-      aria-hidden="true"
-      style={{
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        width: '100%',
-        height: '100%',
-        pointerEvents: 'none',
-        zIndex: 10,
-      }}
-    />
-  );
-}
-
-// Confetti Burst Component for one-time celebration
-function ConfettiBurst({ position, color }) {
-  const canvasRef = useRef(null);
-  const animationRef = useRef(null);
-  const particlesRef = useRef([]);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    const ctx = canvas.getContext('2d');
-    const container = canvas.parentElement;
-    if (!container) return;
-
-    const resize = () => {
-      const rect = container.getBoundingClientRect();
-      canvas.width = rect.width;
-      canvas.height = rect.height;
-    };
-    resize();
-    window.addEventListener('resize', resize);
-
-    const burstColors = [color, '#fbbf24', '#f59e0b', '#ffffff', '#fff'];
-    const particleCount = 60;
-
-    // Determine burst origin based on position
-    let originX, originY;
-    if (position === 'center') {
-      originX = 0.5;
-      originY = 0.3;
-    } else if (position === 'left') {
-      originX = 0.25;
-      originY = 0.4;
-    } else {
-      originX = 0.75;
-      originY = 0.4;
-    }
-
-    for (let i = 0; i < particleCount; i++) {
-      const angle = (Math.PI * 2 * i) / particleCount;
-      const speed = Math.random() * 8 + 4;
-      particlesRef.current.push({
-        x: canvas.width * originX,
-        y: canvas.height * originY,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 5,
-        size: Math.random() * 6 + 3,
-        color: burstColors[Math.floor(Math.random() * burstColors.length)],
-        rotation: Math.random() * 360,
-        rotationSpeed: (Math.random() - 0.5) * 20,
-        opacity: 1,
-        gravity: 0.3,
-        shape: Math.random() > 0.5 ? 'square' : 'circle',
-      });
-    }
-
-    let lastTime = 0;
-    let startTime = 0;
-    const animate = (time) => {
-      if (!startTime) startTime = time;
-      const dt = (time - lastTime) / 1000;
-      lastTime = time;
-
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      let alive = 0;
-      particlesRef.current.forEach((p) => {
-        p.vy += p.gravity;
-        p.x += p.vx * dt * 60;
-        p.y += p.vy * dt * 60;
-        p.rotation += p.rotationSpeed * dt;
-        p.opacity -= dt * 0.4;
-
-        if (p.opacity > 0) {
-          alive++;
+        if (p.opacity > 0.02 && p.y < canvas.height + 24) {
+          aliveCount += 1;
           ctx.save();
           ctx.translate(p.x, p.y);
           ctx.rotate((p.rotation * Math.PI) / 180);
           ctx.globalAlpha = p.opacity;
           ctx.fillStyle = p.color;
 
-          if (p.shape === 'square') {
-            ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+          if (p.shape === 'rect') {
+            ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
           } else {
             ctx.beginPath();
-            ctx.arc(0, 0, p.size / 2, 0, Math.PI * 2);
+            ctx.arc(0, 0, p.w / 2.2, 0, Math.PI * 2);
             ctx.fill();
           }
 
           ctx.restore();
         }
-      });
+      }
 
-      if (alive > 0 && time - startTime < 3000) {
-        animationRef.current = requestAnimationFrame(animate);
+      if (aliveCount > 0 && elapsed < 3400) {
+        rafId = requestAnimationFrame(animate);
+      } else {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        onCompleteRef.current?.();
       }
     };
 
-    animationRef.current = requestAnimationFrame(animate);
+    rafId = requestAnimationFrame(animate);
 
     return () => {
       window.removeEventListener('resize', resize);
-      if (animationRef.current) cancelAnimationFrame(animationRef.current);
+      if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [position, color]);
+  }, []);
 
   return (
     <canvas
@@ -1005,12 +906,11 @@ function ConfettiBurst({ position, color }) {
       aria-hidden="true"
       style={{
         position: 'absolute',
-        top: 0,
-        left: 0,
+        inset: 0,
         width: '100%',
         height: '100%',
         pointerEvents: 'none',
-        zIndex: 10,
+        zIndex: 12,
       }}
     />
   );
